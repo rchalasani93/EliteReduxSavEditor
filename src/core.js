@@ -196,6 +196,13 @@
     'Quirky',
   ];
   const STAT_ORDER = [1, 2, 5, 3, 4];
+  const STAT_SHORT = ['HP', 'Atk', 'Def', 'SpA', 'SpD', 'Spe'];
+  // The stat a nature raises and the one it lowers (short names), or null for the five neutral ones.
+  function natureEffect(nature) {
+    const up = STAT_ORDER[Math.floor(nature / 5)],
+      down = STAT_ORDER[nature % 5];
+    return up === down || up === undefined ? null : { up: STAT_SHORT[up], down: STAT_SHORT[down] };
+  }
   const charMap = new Map();
   'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').forEach((c, i) => charMap.set(0xbb + i, c));
   'abcdefghijklmnopqrstuvwxyz'.split('').forEach((c, i) => charMap.set(0xd5 + i, c));
@@ -1533,7 +1540,11 @@
     }
     // Adds many Pokémon to the first empty PC slots from startBox on, as one undoable edit,
     // and records them as caught. Stops when the PC is full; returns how many were added.
-    createMany(list, { startBox = 0, recordDex = true } = {}, label = 'Add Pokémon to the PC') {
+    createMany(
+      list,
+      { startBox = 0, recordDex = true, extraDex = [] } = {},
+      label = 'Add Pokémon to the PC',
+    ) {
       let placed = 0;
       this.transact(label, () => {
         const dex = [],
@@ -1551,7 +1562,10 @@
           dex.push(dexNumber(this.catalog, options.species));
           placed++;
         }
-        this.lastPokedexSkipped = recordDex ? this.catchInPokedex(dex) : [];
+        // Extra species are marked caught without being added. Within the 999 cap the Pokémon
+        // actually placed come first, then the extras by Pokédex number.
+        const order = [...dex, ...[...extraDex].sort((x, y) => x - y)];
+        this.lastPokedexSkipped = recordDex ? this.catchInPokedex(order) : [];
       });
       return placed;
     }
@@ -1901,6 +1915,7 @@
     levelForExp,
     maxPP,
     NATURES,
+    natureEffect,
     SECTION,
     DATA,
     SIGNATURE,

@@ -612,3 +612,24 @@ test('trimming the Pokédex unmarks seen-only entries before caught ones', () =>
   assert.equal(save.pokedex().caught(numbers[999]), 1);
   assert.deepEqual(save.pokedex().counts(), { seen: 999, caught: 999 });
 });
+
+test('natures name the stat they raise and the one they lower', () => {
+  assert.deepEqual(core.natureEffect(3), { up: 'Atk', down: 'SpA' }); // Adamant
+  assert.deepEqual(core.natureEffect(15), { up: 'SpA', down: 'Atk' }); // Modest
+  assert.deepEqual(core.natureEffect(10), { up: 'Spe', down: 'Atk' }); // Timid
+  assert.deepEqual(core.natureEffect(13), { up: 'Spe', down: 'SpA' }); // Jolly
+  for (const neutral of [0, 6, 12, 18, 24]) assert.equal(core.natureEffect(neutral), null);
+});
+
+test('Add many can mark more species caught than it adds', () => {
+  const s = new core.Save(fixture(), catalog);
+  const no = id => core.dexNumber(catalog, id);
+  // Raichu goes to the PC; Pichu and Pikachu are only marked caught.
+  s.createMany([{ species: 26, level: 5, moves: [1] }], { extraDex: [no(172), no(25)] });
+  for (const id of [26, 172, 25]) assert.equal(s.pokedex().caught(no(id)), 1);
+  assert.equal(s.box(0).filter(m => m.species === 25 || m.species === 172).length, 0);
+  assert.equal(s.box(0).filter(m => m.species === 26).length, 1);
+  // One undo reverses both.
+  s.undo();
+  for (const id of [26, 172, 25]) assert.equal(s.pokedex().caught(no(id)), 0);
+});
