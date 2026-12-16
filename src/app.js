@@ -470,6 +470,13 @@
     `<label class="field"><span>${html(label)}</span><input name="${html(name)}" type="number" value="${html(value)}" min="${html(min)}" max="${html(max)}" required></label>`;
   const catalogField = (label, name, kind, id) =>
     `<label class="field"><span>${label}</span><input name="${name}" list="list-${kind}" value="${html(display(catalog[kind][id]) || `#${id}`)}" autocomplete="off" required></label>`;
+  // "Adamant (+Atk −SpA)", "Hardy (neutral)".
+  const natureLabel = i => {
+    const e = ERCore.natureEffect(i);
+    return `${catalog.natures[i]} (${e ? `+${e.up} −${e.down}` : 'neutral'})`;
+  };
+  const natureOptions = () =>
+    catalog.natures.map((n, i) => `<option value="${i}">${html(natureLabel(i))}</option>`).join('');
   const selectField = (label, name, value, entries) =>
     `<label class="field"><span>${label}</span><select name="${name}">${entries.map((e, i) => `<option value="${i}"${i === value ? ' selected' : ''}>${html(e)}</option>`).join('')}</select></label>`;
   const typeTags = types =>
@@ -696,7 +703,7 @@
   }
   function heading(m, species = catalog.species[m.species]) {
     const r = ERRng.evaluate(species, m.pid, m.abilitySlot, options(), catalog.config);
-    return `<div class="mon-heading"><div class="mon-identity">${pokemonIcon(species)}<div><h1>${html(m.nickname || species.name)} ${m.shiny ? '<span class="shiny-tag">Shiny</span>' : ''}</h1><p>${m.nickname && m.nickname !== species.name ? `${html(species.name)} · ` : ''}Lv. ${m.level} · ${ERRng.gender(catalog.species[m.species], m.pid)} · ${ref.kind === 'party' ? `Party slot ${ref.slot + 1}` : `${html(save.boxName(ref.box))}, slot ${ref.slot + 1}`}</p><div class="types">${typeTags(r.types)}</div></div></div><span class="pill">${html(catalog.natures[m.nature])} nature</span></div>`;
+    return `<div class="mon-heading"><div class="mon-identity">${pokemonIcon(species)}<div><h1>${html(m.nickname || species.name)} ${m.shiny ? '<span class="shiny-tag">Shiny</span>' : ''}</h1><p>${m.nickname && m.nickname !== species.name ? `${html(species.name)} · ` : ''}Lv. ${m.level} · ${ERRng.gender(catalog.species[m.species], m.pid)} · ${ref.kind === 'party' ? `Party slot ${ref.slot + 1}` : `${html(save.boxName(ref.box))}, slot ${ref.slot + 1}`}</p><div class="types">${typeTags(r.types)}</div></div></div><span class="pill">${html(natureLabel(m.nature))}</span></div>`;
   }
   function sync() {
     $('undo-button').disabled = !save.undoStack.length || dirty;
@@ -1599,7 +1606,12 @@
       `${heading(m)}${monActions()}<nav class="jump-links" aria-label="Jump to a section"><button type="button" data-jump="pokemon-abilities">Abilities</button><button type="button" data-jump="identity-panel">Details</button><button type="button" data-jump="stats-panel">Stats & EVs</button><button type="button" data-jump="moves-panel">Moves</button><button type="button" data-jump="more-details">More details</button></nav><div class="ability-overview" id="pokemon-abilities">${abilityCards(m)}</div><form id="pokemon-form"><fieldset ${save.damaged.length ? 'disabled' : ''} style="border:0;padding:0;margin:0">
     <section class="panel" id="identity-panel"><div class="panel-heading"><h2>IDENTITY & DETAILS</h2><span>PID ${m.pid.toString(16).toUpperCase().padStart(8, '0')}</span></div><div class="field-grid">
     ${catalogField('Species', 'species', 'species', m.species)}<label class="field"><span>Nickname · up to 12 characters</span><input name="nickname" value="${html(m.nickname)}" maxlength="12" required></label>${numberField(`Level · current cap ${save.cap()}`, 'level', m.level, 1, 100)}
-    ${selectField('Shininess', 'shiny', m.shiny, SHININESS)}${selectField('Nature', 'nature', m.nature, catalog.natures)}${catalogField('Held item', 'heldItem', 'items', m.heldItem)}${selectField(
+    ${selectField('Shininess', 'shiny', m.shiny, SHININESS)}${selectField(
+      'Nature',
+      'nature',
+      m.nature,
+      catalog.natures.map((_, i) => natureLabel(i)),
+    )}${catalogField('Held item', 'heldItem', 'items', m.heldItem)}${selectField(
       'Equipped ability',
       'abilitySlot',
       m.abilitySlot,
@@ -2045,7 +2057,7 @@
       'Creates a new Pokémon with you as its original trainer.',
       `<div class="tab-switch" role="tablist"><button type="button" role="tab" class="active" data-mode="new">Build</button><button type="button" role="tab" data-mode="import">Paste Showdown set</button></div>
     <form data-pane="new" class="add-form"><div class="field-grid two-up"><label class="field"><span>Species</span><input name="species" list="list-species" value="${html(display(catalog.species[start]))}" autocomplete="off" required></label>${numberField(`Level · cap ${cap}`, 'level', Math.min(cap, 50), 1, 100)}
-    <label class="field"><span>Nature</span><select name="nature"><option value="random">Random</option>${catalog.natures.map((n, i) => `<option value="${i}">${html(n)}</option>`).join('')}</select></label>${selectField('Shininess', 'shiny', 0, SHININESS)}<label class="field"><span>Nickname · up to 12 characters</span><input name="nickname" maxlength="12" placeholder="Species name" autocomplete="off"></label><label class="field"><span>Held item</span><input name="heldItem" list="list-items" placeholder="None" autocomplete="off"></label></div>
+    <label class="field"><span>Nature</span><select name="nature"><option value="random">Random</option>${natureOptions()}</select></label>${selectField('Shininess', 'shiny', 0, SHININESS)}<label class="field"><span>Nickname · up to 12 characters</span><input name="nickname" maxlength="12" placeholder="Species name" autocomplete="off"></label><label class="field"><span>Held item</span><input name="heldItem" list="list-items" placeholder="None" autocomplete="off"></label></div>
     ${found ? '<p class="field-help" data-found-note></p>' : ''}<p class="section-label">Moves · suggested from its learnset</p><div class="field-grid two-up">${[0, 1, 2, 3].map(i => `<div class="move-field"><label class="field"><span>Move ${i + 1}</span><input name="move${i}" list="list-moves" autocomplete="off" placeholder="Empty"></label><div class="move-meta" data-add-move-meta="${i}"></div></div>`).join('')}</div></form>
     <div data-pane="import" hidden><textarea class="set-text" rows="9" placeholder="Garchomp @ Life Orb&#10;Ability: Sand Force&#10;Level: 100&#10;EVs: 252 Atk / 4 SpD / 252 Spe&#10;Jolly Nature&#10;- Earthquake&#10;- Dragon Claw" aria-label="Showdown set"></textarea><p class="field-help" data-import-help>Species, item, level, EVs, nature, shininess, happiness and moves are imported. Abilities come from the PID: if the requested ability is not one of the new Pokémon’s choices, the Ability lab opens with it filled in.</p></div>
     <p class="section-label">Where should it go?</p>${destinationFields()}<div class="form-footer"><span></span><div class="actions-inline"><button type="button" data-close>Cancel</button><button type="button" class="primary" data-confirm>Add Pokémon</button></div></div>`,
@@ -2184,7 +2196,7 @@
       <div class="checkrow"><label><input type="checkbox" name="hideOwned" checked> Hide forms already in your party or PC</label></div>
       <div class="actions-inline bag-bulk"><button type="button" data-mega-all>Select shown</button><button type="button" data-mega-none>Clear selection</button></div>
       <div class="bag-grid mega-grid" data-mega-list></div>
-      <div class="field-grid two-up">${numberField(`Level · cap ${cap}`, 'level', Math.min(cap, 50), 1, 100)}<label class="field"><span>Start in box</span><select name="box">${Array.from({ length: 26 }, (_, b) => `<option value="${b}">${html(save.boxName(b))} · ${save.box(b).filter(m => m.species).length}/30</option>`).join('')}</select></label><label class="field"><span>Nature</span><select name="nature"><option value="random">Random for each</option>${catalog.natures.map((n, i) => `<option value="${i}">${html(n)}</option>`).join('')}</select></label>${selectField('Shininess', 'shiny', 0, SHININESS)}</div>
+      <div class="field-grid two-up">${numberField(`Level · cap ${cap}`, 'level', Math.min(cap, 50), 1, 100)}<label class="field"><span>Start in box</span><select name="box">${Array.from({ length: 26 }, (_, b) => `<option value="${b}">${html(save.boxName(b))} · ${save.box(b).filter(m => m.species).length}/30</option>`).join('')}</select></label><label class="field"><span>Nature</span><select name="nature"><option value="random">Random for each</option>${natureOptions()}</select></label>${selectField('Shininess', 'shiny', 0, SHININESS)}</div>
       <div class="checkrow"><label><input type="checkbox" name="recordDex" checked> Record their base Pokémon in the Pokédex (up to the 999 seen the game can show)</label></div>
       <p class="field-help" data-mega-preview aria-live="polite"></p></form>
       <div class="form-footer"><span></span><div class="actions-inline"><button type="button" data-close>Cancel</button><button type="button" class="primary" data-confirm>Add selected</button></div></div>`,
@@ -2323,8 +2335,9 @@
     const dialog = openDialog(
       'Add many Pokémon',
       'Puts one of each species into the empty slots of your PC, with you as the original trainer.',
-      `<form class="bulk-form"><div class="field-grid two-up"><label class="field"><span>Species</span><select name="source"><option value="caught">Marked caught in your Pokédex (${caughtCount})</option><option value="all">Every species (${entries.length})</option>${hasEvolutions ? `<option value="final">Every final evolution (${finalCount})</option>` : ''}${variants.length ? `<option value="variants">Redux, regional and other forms (${variants.length})</option>` : ''}${battleForms.length ? `<option value="battle">Mega and Primal forms (${battleForms.length})</option>` : ''}${forms.length ? `<option value="everything">Every species and form (${everything.length})</option>` : ''}</select></label>${numberField(`Level · cap ${cap}`, 'level', Math.min(cap, 50), 1, 100)}${numberField('From Pokédex number', 'from', 1, 1, maxNo)}${numberField('To Pokédex number', 'to', maxNo, 1, maxNo)}<label class="field"><span>Start in box</span><select name="box">${Array.from({ length: 26 }, (_, b) => `<option value="${b}">${html(save.boxName(b))} · ${save.box(b).filter(m => m.species).length}/30</option>`).join('')}</select></label><label class="field"><span>Nature</span><select name="nature"><option value="random">Random for each</option>${catalog.natures.map((n, i) => `<option value="${i}">${html(n)}</option>`).join('')}</select></label>${selectField('Shininess', 'shiny', 0, SHININESS)}</div>
-      <div class="checkrow"><label><input type="checkbox" name="skipOwned" checked> Skip species already in your party or PC</label><label><input type="checkbox" name="recordDex" checked> Record them in the Pokédex (up to the 999 seen the game can show)</label></div>
+      `<form class="bulk-form"><div class="field-grid two-up"><label class="field"><span>Species</span><select name="source"><option value="caught">Marked caught in your Pokédex (${caughtCount})</option><option value="all">Every species (${entries.length})</option>${hasEvolutions ? `<option value="final">Every final evolution (${finalCount})</option>` : ''}${variants.length ? `<option value="variants">Redux, regional and other forms (${variants.length})</option>` : ''}${battleForms.length ? `<option value="battle">Mega and Primal forms (${battleForms.length})</option>` : ''}${forms.length ? `<option value="everything">Every species and form (${everything.length})</option>` : ''}</select></label>${numberField(`Level · cap ${cap}`, 'level', Math.min(cap, 50), 1, 100)}${numberField('From Pokédex number', 'from', 1, 1, maxNo)}${numberField('To Pokédex number', 'to', maxNo, 1, maxNo)}<label class="field"><span>Start in box</span><select name="box">${Array.from({ length: 26 }, (_, b) => `<option value="${b}">${html(save.boxName(b))} · ${save.box(b).filter(m => m.species).length}/30</option>`).join('')}</select></label><label class="field"><span>Nature</span><select name="nature"><option value="random">Random for each</option>${natureOptions()}</select></label>${selectField('Shininess', 'shiny', 0, SHININESS)}</div>
+      <div class="checkrow"><label><input type="checkbox" name="finalOnly" checked> Mark every selected species caught, but put only final forms in the PC</label><label><input type="checkbox" name="skipOwned" checked> Skip species already in your party or PC</label><label><input type="checkbox" name="recordDex" checked> Record them in the Pokédex (up to the 999 seen the game can show)</label></div>
+      <p class="field-help" data-bulk-final>Each selected species is marked caught. The PC gets the last stage of its line instead, every branch included: Pichu, Pikachu and Raichu give one Raichu, Eevee gives all eight Eeveelutions.</p>
       <p class="field-help" data-bulk-preview></p><p class="field-help" data-bulk-battle hidden>Mega and Primal forms normally exist only during battle. Stored as themselves they stay in that form; the game may not expect it everywhere, so test before relying on them.</p><p class="field-help">Moves are picked from each species' learnset, as Add Pokémon suggests. Abilities come from each new PID, so use the Ability lab to change them afterwards. Undo removes them all in one step.</p></form>
       <div class="form-footer"><span></span><div class="actions-inline"><button type="button" data-close>Cancel</button><button type="button" class="primary" data-confirm>Add Pokémon</button></div></div>`,
     );
@@ -2350,20 +2363,49 @@
         sp =>
           sp.no >= Math.min(from, to) &&
           sp.no <= Math.max(from, to) &&
+          // With final forms only, owned species are still marked caught; owned final forms
+          // are skipped when the PC list is made instead.
           !(
-            form.elements.skipOwned.checked && (sp.form ? ownedIds.has(sp.id) : owned.has(sp.name))
+            !form.elements.finalOnly.checked &&
+            form.elements.skipOwned.checked &&
+            (sp.form ? ownedIds.has(sp.id) : owned.has(sp.name))
           ),
       );
     };
+    // Every last stage reachable from a species: itself if it doesn't evolve, otherwise each
+    // branch's end (Eevee gives all eight Eeveelutions).
+    const finalsOf = (sp, seen = new Set()) => {
+      if (seen.has(sp.id)) return [];
+      seen.add(sp.id);
+      const next = (catalog.species[sp.id]?.evolves || [])
+        .map(id => catalog.species[id])
+        .filter(Boolean);
+      return next.length ? next.flatMap(n => finalsOf(n, seen)) : [catalog.species[sp.id] || sp];
+    };
+    // What goes into the PC: the selection itself, or with "final forms only" the last stage of
+    // each selected species' line, once each, ordered by Pokédex number.
+    const pcList = () => {
+      const selected = chosen();
+      if (!form.elements.finalOnly.checked) return selected;
+      const out = new Map();
+      for (const sp of selected)
+        for (const f of finalsOf(sp))
+          if (!out.has(f.id)) out.set(f.id, { ...f, no: ERCore.dexNumber(catalog, f.id) });
+      return [...out.values()]
+        .filter(f => !(form.elements.skipOwned.checked && ownedIds.has(f.id)))
+        .sort((a, b) => a.no - b.no || a.id - b.id);
+    };
     const seenNow = dex.counts().seen;
+    // Pokédex numbers recorded: what is added, plus (final forms only) every selected species.
+    const dexNumbers = adds => [
+      ...pcList()
+        .slice(0, adds)
+        .map(sp => sp.no),
+      ...(form.elements.finalOnly.checked ? chosen().map(sp => sp.no) : []),
+    ];
     const dexNote = adds => {
       if (!form.elements.recordDex.checked) return ' The Pokédex is left as it is.';
-      const unseen = new Set(
-        chosen()
-          .slice(0, adds)
-          .filter(sp => !dex.seen(sp.no))
-          .map(sp => sp.no),
-      ).size;
+      const unseen = new Set(dexNumbers(adds).filter(no => no && !dex.seen(no))).size;
       const room = Math.max(0, dex.limit - seenNow);
       return unseen > room
         ? ` Only ${room} more fit in the Pokédex (${dex.limit} seen is the most the game can show), so ${unseen - room} won't be recorded there.`
@@ -2375,12 +2417,18 @@
       dialog.querySelector('[data-bulk-battle]').hidden = !['battle', 'everything'].includes(
         form.elements.source.value,
       );
-      const n = chosen().length,
+      const finalOnly = form.elements.finalOnly.checked;
+      dialog.querySelector('[data-bulk-final]').hidden = !finalOnly;
+      // Final forms only means marking them caught, so the Pokédex box stays ticked.
+      if (finalOnly) form.elements.recordDex.checked = true;
+      form.elements.recordDex.disabled = finalOnly;
+      const selected = chosen().length,
+        n = pcList().length,
         adds = Math.min(n, free);
-      dialog.querySelector('[data-bulk-preview]').textContent = n
-        ? `${n} species selected · ${free} empty PC slot${free === 1 ? '' : 's'} · adds ${adds}${n > free ? ` (the first ${adds} by Pokédex number; the rest don't fit)` : ''}.${dexNote(adds)}`
+      dialog.querySelector('[data-bulk-preview]').textContent = selected
+        ? `${selected} species selected${finalOnly ? ` · ${n} final form${n === 1 ? '' : 's'} for the PC` : ''} · ${free} empty PC slot${free === 1 ? '' : 's'} · adds ${adds}${n > free ? ` (the first ${adds} by Pokédex number; the rest don't fit)` : ''}.${dexNote(adds)}`
         : 'No species match. Mark species caught in the Pokédex (Progress tab), choose Every species, or widen the number range.';
-      dialog.querySelector('[data-confirm]').disabled = !adds;
+      dialog.querySelector('[data-confirm]').disabled = !adds && !(finalOnly && selected);
     };
     form.addEventListener('input', preview);
     form.addEventListener('change', preview);
@@ -2389,7 +2437,8 @@
       try {
         const level = wholeNumber(form.elements.level.value, 'Level', 1, 100),
           nature = form.elements.nature.value,
-          list = chosen()
+          finalOnly = form.elements.finalOnly.checked,
+          list = pcList()
             .slice(0, free)
             .map(sp => ({
               species: sp.id,
@@ -2400,18 +2449,27 @@
             }));
         closeDialog(dialog);
         let added = 0;
-        applyStructural(() => {
-          added = save.createMany(
-            list,
-            { startBox: +form.elements.box.value, recordDex: form.elements.recordDex.checked },
-            `Add ${list.length} Pokémon to the PC`,
-          );
-          return { kind: 'box', box: +form.elements.box.value, slot: 0 };
-        }, `${list.length} Pokémon added to your PC. Undo removes them all.`);
-        if (added && added < list.length) notify(`${added} added; the PC is full.`, true);
+        applyStructural(
+          () => {
+            added = save.createMany(
+              list,
+              {
+                startBox: +form.elements.box.value,
+                recordDex: finalOnly || form.elements.recordDex.checked,
+                extraDex: finalOnly ? chosen().map(sp => sp.no) : [],
+              },
+              `Add ${list.length} Pokémon to the PC`,
+            );
+            return { kind: 'box', box: +form.elements.box.value, slot: 0 };
+          },
+          finalOnly
+            ? `${list.length} final form${list.length === 1 ? '' : 's'} added to your PC and the selected species marked caught. Undo reverses it all.`
+            : `${list.length} Pokémon added to your PC. Undo removes them all.`,
+        );
+        if (added < list.length) notify(`${added} added; the PC is full.`, true);
         else if (save.lastPokedexSkipped?.length)
           notify(
-            `${added} added. ${save.lastPokedexSkipped.length} of them weren't recorded in the Pokédex: it already has ${save.pokedex().limit} seen, the most the game can show.`,
+            `${added} added. ${save.lastPokedexSkipped.length} ${finalOnly ? 'species' : 'of them'} weren't recorded in the Pokédex: it already has ${save.pokedex().limit} seen, the most the game can show.`,
             true,
           );
       } catch (e) {
