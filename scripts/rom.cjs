@@ -360,19 +360,30 @@ function locate(r, prev) {
   // TM/tutor moves: one list of move IDs (sorted by name) and, per species, a pointer to a
   // bit field over that list.
   {
-    const known = new Set(moves.map(m => m.id));
+    // Moves are named from this ROM's own move name table, so moves new in this build count.
+    const romMoveName = id => {
+      const name = text(t.moveNames + id * MOVE_NAME_SIZE, MOVE_NAME_SIZE);
+      return name && MOVE_NAME.test(name) ? name : null;
+    };
+    const known = new Set();
+    for (let id = 1; id < 4096 && romMoveName(id); id++) known.add(id);
+    // The species bit fields are TEACHABLE_BYTES long, so the list holds at most that many
+    // bits of moves. A full list (2.65.1 has exactly 256) has no 0 terminator after it.
+    const maxList = TEACHABLE_BYTES * 8;
     let list = null;
     for (let x = 0; x + 400 < rom.length && !list; x += 2) {
       let n = 0;
       const seen = new Set();
-      for (;;) {
+      for (; n < maxList;) {
         const v = u16(x + n * 2);
         if (!known.has(v) || seen.has(v)) break;
         seen.add(v);
         n++;
       }
-      if (n >= 100 && u16(x + n * 2) === 0) {
-        const names = Array.from({ length: n }, (_, k) => prev.moves[u16(x + k * 2)].name);
+      // A full list must also end there: a longer sorted list (some other table) runs on.
+      const ends = n === maxList ? !known.has(u16(x + n * 2)) : u16(x + n * 2) === 0;
+      if (n >= 100 && ends) {
+        const names = Array.from({ length: n }, (_, k) => romMoveName(u16(x + k * 2)));
         // Sorted by name, give or take punctuation ("Power-Up Punch", "U-turn").
         const ordered = names.filter((nm, k) => !k || names[k - 1].localeCompare(nm) <= 0).length;
         if (ordered >= n * 0.95) list = { at: x, length: n };
@@ -457,6 +468,8 @@ function locate(r, prev) {
   return t;
 }
 const MOVE_POWER = 6;
+// Characters a real move name uses; the name table ends at the first entry that has others.
+const MOVE_NAME = /^[A-Za-z0-9\-' .,!é()]+$/;
 
 // ---- Reading entries -----------------------------------------------------------------------------
 function readLevelUp(r, table, id) {
@@ -514,7 +527,10 @@ const MOVE_CATEGORY_BITS = [
 // Same members in any order: keeps the previous order so unchanged entries stay out of patches.
 const sameSet = (a, b) =>
   !!a && a.length === b.length && JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
-function extract(rom, prev, version) {
+// `names` (optional, from an ER Nextdex gameData file of the same build) fills what the ROM
+// does not store for IDs that are new in this build: species names and constant names, long
+// move descriptions and the move flags the game checks in code.
+function extract(rom, prev, version, names = null) {
   const r = reader(rom);
   const t = locate(r, prev);
   const { u8, u16, ptr, text } = r;
@@ -575,8 +591,11 @@ function extract(rom, prev, version) {
     const known = prev.species[id];
     // Forms keep their name from the previous data ("Charizard Mega X", "Dusk Mane"): the ROM
     // stores only the base name, so a ROM name shared by several species is not a real name.
+    const named = known ? null : names?.species[id];
     const name =
-      known && (known.name.startsWith(romName) || romNames.get(romName) > 1) ? known.name : romName;
+      known && (known.name.startsWith(romName) || romNames.get(romName) > 1)
+        ? known.name
+        : named?.name || romName;
     nameCounts.set(name, (nameCounts.get(name) || 0) + 1);
     const levelUp = readLevelUp(r, t.levelUp, id) || [];
     const teach = readTeachable(r, t.teachable, order, id) || [];
@@ -587,6 +606,7 @@ function extract(rom, prev, version) {
       name,
       key:
         known?.key ||
+        named?.key ||
         `SPECIES_${name
           .toUpperCase()
           .replace(/[^A-Z0-9]+/g, '_')
@@ -610,7 +630,8 @@ function extract(rom, prev, version) {
     if (!s.base.some(Boolean) || /^\?+$/.test(s.name)) delete species[id];
   // New forms that share a base name get their ID appended so pickers can tell them apart.
   for (const s of Object.values(species))
-    if (nameCounts.get(s.name) > 1 && !prev.species[s.id]) s.name = `${s.name} (${s.id})`;
+    if (nameCounts.get(s.name) > 1 && !prev.species[s.id] && !names?.species[s.id])
+      s.name = `${s.name} (${s.id})`;
 
   // Moves: every record that has a name.
   const effectNames = new Map(),
@@ -628,13 +649,15 @@ function extract(rom, prev, version) {
       o = t.moves + id * MOVE_SIZE;
     if (o + MOVE_SIZE > rom.length || nameOffset + MOVE_NAME_SIZE > rom.length) break;
     const name = text(nameOffset, MOVE_NAME_SIZE);
-    if (!name || !/^[A-Za-z0-9\-' .,!é()]+$/.test(name)) break;
+    if (!name || !MOVE_NAME.test(name)) break;
     const known = prev.moves[id];
     const type2 = u8(o + MOVE_POWER + 2);
     const bitFlags = MOVE_FLAG_BITS.filter(([b, bit]) => (u8(o + b) >> bit) & 1).map(f => f[2]);
     const romFlagNames = new Set(MOVE_FLAG_BITS.map(f => f[2]));
     // Flags the game checks in code keep their labels from the previous data.
-    const carried = (known?.flags || []).filter(f => !romFlagNames.has(f));
+    const carried = (known?.flags || names?.moves[id]?.flags || []).filter(
+      f => !romFlagNames.has(f),
+    );
     let split = u8(o + MOVE_POWER + 7);
     for (const [b, bit, value] of MOVE_CATEGORY_BITS) if ((u8(o + b) >> bit) & 1) split = value;
     // Category 5 ("uses the stronger of physical or special") has no bit of its own here.
@@ -660,7 +683,7 @@ function extract(rom, prev, version) {
       flags: sameSet(known?.flags, [...bitFlags, ...carried])
         ? known.flags
         : [...bitFlags, ...carried],
-      longDescription: known?.longDescription || '',
+      longDescription: known?.longDescription || names?.moves[id]?.longDescription || '',
       banned: effect === 'Placeholder' || name === 'Dark Void',
     };
   }
@@ -764,7 +787,26 @@ function compare(a, b) {
   return out;
 }
 
-module.exports = { decodeText, encodeText, extract, diffCatalog, compare, readRom };
+// Names and labels from an ER Nextdex gameData file, by species and move ID.
+function nextdexNames(data) {
+  const species = {},
+    moves = {};
+  for (const s of data.species || [])
+    if (Number.isInteger(s.id) && s.id > 0 && typeof s.name === 'string')
+      species[s.id] = {
+        name: s.name.trim(),
+        key: /^SPECIES_[A-Z0-9_]+$/.test(s.NAME) ? s.NAME : undefined,
+      };
+  for (const m of data.moves || [])
+    if (Number.isInteger(m.id) && m.id > 0)
+      moves[m.id] = {
+        longDescription: String(m.lDesc || '').trim(),
+        flags: (m.flags || []).map(f => data.flagsT?.[f]).filter(f => typeof f === 'string'),
+      };
+  return { species, moves };
+}
+
+module.exports = { decodeText, encodeText, extract, nextdexNames, diffCatalog, compare, readRom };
 
 if (require.main === module) {
   const args = process.argv.slice(2);
@@ -776,12 +818,13 @@ if (require.main === module) {
     return value;
   };
   const from = option('--from'),
-    reportFile = option('--report');
+    reportFile = option('--report'),
+    nextdexFile = option('--nextdex');
   const patchMode = args.includes('--patch');
   const [romFile, version, output] = args.filter(a => a !== '--patch');
   if (!romFile || !version || !output) {
     console.error(
-      'Usage: node scripts/rom.cjs <rom.gba> <version-label> <output.json> [--patch] [--from <version>] [--report <file>]',
+      'Usage: node scripts/rom.cjs <rom.gba> <version-label> <output.json> [--patch] [--from <version>] [--report <file>] [--nextdex <gameData.json>]',
     );
     process.exit(1);
   }
@@ -791,7 +834,12 @@ if (require.main === module) {
   const prev =
     fromVersion === base.version ? base : core.applyCatalogPatch(base, patches[fromVersion]);
   if (!prev) throw new Error(`Unknown version ${fromVersion}.`);
-  const { catalog, tables } = extract(readRom(romFile), prev, version);
+  const { catalog, tables } = extract(
+    readRom(romFile),
+    prev,
+    version,
+    nextdexFile && nextdexNames(JSON.parse(fs.readFileSync(nextdexFile, 'utf8'))),
+  );
   fs.writeFileSync(output, JSON.stringify(patchMode ? diffCatalog(base, catalog) : catalog));
   const report = { tables, comparedWith: fromVersion, differences: compare(prev, catalog) };
   if (reportFile) fs.writeFileSync(reportFile, JSON.stringify(report, null, 2));

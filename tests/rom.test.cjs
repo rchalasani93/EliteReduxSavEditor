@@ -111,3 +111,26 @@ test(
     assert.deepEqual(out.config, prev.config);
   },
 );
+
+// With ER_ROM_2_65_1 set to an Elite Redux 2.65.1 (2.65 final) ROM and ER_NEXTDEX to Nextdex's
+// gameDataV2.65-final.json, extracting reproduces the bundled 2.65.1 data.
+test(
+  'extracting the 2.65.1 ROM reproduces the bundled data',
+  { skip: !process.env.ER_ROM_2_65_1 || !process.env.ER_NEXTDEX },
+  () => {
+    const prev = core.applyCatalogPatch(catalog, patches['2.65.5.2b']);
+    const names = rom.nextdexNames(JSON.parse(fs.readFileSync(process.env.ER_NEXTDEX, 'utf8')));
+    const { catalog: out, tables } = rom.extract(
+      rom.readRom(process.env.ER_ROM_2_65_1),
+      prev,
+      '2.65.1',
+      names,
+    );
+    assert.deepEqual(tables.teachableList, { at: '0xf64708', length: 256 });
+    const bundled = core.applyCatalogPatch(catalog, patches['2.65.1']);
+    const diff = rom.compare(bundled, out);
+    for (const table of ['species', 'moves', 'abilities', 'items'])
+      assert.deepEqual(diff[table].differing, {}, `${table} differs`);
+    assert.deepEqual(out.config, bundled.config);
+  },
+);
