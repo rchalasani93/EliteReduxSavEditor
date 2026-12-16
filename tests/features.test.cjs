@@ -537,6 +537,44 @@ test('2.65.5.2b data: ROM-checked randomizer config, new species and abilities',
   assert.equal(v5.items[440].pocket, 'mega');
 });
 
+test('2.65.1 (2.65 final) data: read from its ROM, new species, moves and abilities', () => {
+  const patches = require('../src/catalog-patches.json');
+  const v = core.applyCatalogPatch(catalog, patches['2.65.1']);
+  assert.equal(Object.keys(patches)[0], '2.65.1', 'the newest build comes first');
+  // 1,120 abilities (IDs 0-1119); the ROM now also bans Prismatic Fur (440).
+  assert.equal(v.config.modulus, 1119);
+  assert.equal(v.abilities[1119].name, 'Cursed Doll');
+  assert.equal(v.config.banned.length, 40);
+  assert.ok(v.config.banned.includes(440));
+  assert.equal(v.abilities[585].name, 'Basking');
+  // 13 new species, named from Nextdex because the ROM stores only base names.
+  assert.equal(Object.keys(v.species).length, 1951);
+  assert.equal(v.species[2352].name, 'Kliftoff');
+  assert.equal(v.species[2349].key, 'SPECIES_RAICHU_MEGA_REDUX');
+  assert.deepEqual(v.species[2348].forms, [2349]);
+  assert.deepEqual(v.species[2351].evolves, [2352]);
+  // Three new moves; the full TM/tutor list now holds 256 moves.
+  assert.equal(v.moves[1043].name, 'Ankle Break');
+  assert.ok(v.moves[1042].flags.includes('Sound Based'));
+  assert.ok(v.species[1].learnset.map(id => v.moves[id].name).includes('Meteoropath Ball'));
+  // Abilities come from the ROM where Nextdex points at neighbouring IDs.
+  const swoobat = Object.values(v.species).find(s => s.name === 'Swoobat');
+  assert.equal(v.abilities[swoobat.abilities[0]].name, 'Echolocation');
+  assert.equal(v.items[443].name, 'Raichunite R');
+  assert.equal(v.items[443].pocket, 'mega');
+});
+
+test('a 2.65 final save is recognised by name', () => {
+  const patches = require('../src/catalog-patches.json');
+  const versions = { '2.65.4': catalog };
+  for (const [name, patch] of Object.entries(patches))
+    versions[name] = core.applyCatalogPatch(catalog, patch);
+  const save = new core.Save(fixture(), versions['2.65.1']);
+  const aliases = { '2.65.4.1b': '2.65.4', '2.65.5': '2.65.5.2b', '2.65.final': '2.65.1' };
+  for (const file of ['Pokémon_Elite_Redux_2.65.1.sav', 'Elite Redux 2.65-final.sav'])
+    assert.equal(core.versionEvidence(save, versions, file, aliases).version, '2.65.1', file);
+});
+
 test('Add many and Megas & Primals can create shiny Pokémon', () => {
   const s = new core.Save(fixture(), catalog);
   s.createMany(
