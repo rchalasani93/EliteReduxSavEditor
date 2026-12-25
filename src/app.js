@@ -4474,6 +4474,15 @@
       icons.removeAttribute('data-src');
       icons.textContent = iconsText.replace(/<\/script/gi, '<\\/script');
     }
+    const guideTag = parsed.getElementById('guide-data');
+    const guideText = window.ERGuide?.guideText();
+    if (guideTag?.dataset.src && guideText) {
+      guideTag.removeAttribute('data-src');
+      guideTag.textContent = guideText.replace(/<\/script/gi, '<\\/script');
+    }
+    parsed.getElementById('guide').innerHTML = '';
+    parsed.getElementById('guide').setAttribute('hidden', '');
+    parsed.querySelectorAll('#guide-lists').forEach(e => e.remove());
     parsed.querySelectorAll('link[rel="preload"][href^="icons-"]').forEach(e => e.remove());
     parsed.getElementById('welcome').removeAttribute('hidden');
     parsed.getElementById('workspace').setAttribute('hidden', '');
@@ -4500,6 +4509,102 @@
       'Redux Save Studio.html',
       'text/html',
     );
+  };
+  // ---- Bridge for the guide and tools (ERGuide) ------------------------------------------------
+  // They read the active game data and the open save, and write teams back through the same
+  // checked, undoable edits as the editor.
+  const editorTitle = document.title;
+  const monSet = m => {
+    const species = catalog.species[m.species];
+    const r = ERRng.evaluate(species, m.pid, m.abilitySlot, save.options(), catalog.config);
+    return {
+      species: m.species,
+      nickname: m.nickname,
+      level: m.level,
+      nature: m.nature,
+      evs: m.evs.slice(),
+      speedDown: !!m.speedDown,
+      item: m.heldItem || 0,
+      moves: m.moves.filter(Boolean),
+      abilitySlot: m.abilitySlot,
+      ability: r.ability,
+      innates: r.innates,
+      metLocation: m.metLocation,
+      metLevel: m.metLevel,
+      ref: m.ref,
+    };
+  };
+  window.ERApp = {
+    catalog: () => catalog,
+    version: () => bundledVersionOf(catalog) || catalog.version || 'custom',
+    typeTags: types => typeTags(types),
+    icon: species => pokemonIcon(species),
+    natureLabel: i => natureLabel(i),
+    notify: (text, error) => notify(text, error),
+    hasSave: () => !!save,
+    filename: () => filename,
+    editorTitle: () => editorTitle,
+    showEditor() {
+      $('welcome').hidden = !!save;
+      $('workspace').hidden = !save;
+      document.title = editorTitle;
+    },
+    openSave: () => $('save-file').click(),
+    trainer: () =>
+      save
+        ? {
+            name: save.trainer().name,
+            id: save.trainer().id,
+            badges: save.badge(),
+            cap: save.cap(),
+            options: save.options(),
+          }
+        : null,
+    partySets: () => (save ? save.party().map(monSet) : []),
+    boxSets: () => {
+      if (!save) return [];
+      const out = [];
+      for (let i = 0; i < 26; i++) for (const m of save.box(i)) if (m.species) out.push(monSet(m));
+      return out;
+    },
+    // Puts a team into the save as one undoable edit: empty party slots first, then the PC.
+    sendTeam(sets, { party = true } = {}) {
+      if (!save) throw new Error('Open a save first.');
+      if (save.damaged.length)
+        throw new Error('This save has checksum errors; editing is disabled.');
+      let placed = 0;
+      applyStructural(() => {
+        let first = null;
+        save.transact(`Add ${sets.length} Pokémon from the team builder`, () => {
+          for (const set of sets) {
+            const species = catalog.species[set.species];
+            if (!species) continue;
+            const pid = crypto.getRandomValues(new Uint32Array(1))[0];
+            const choices = abilityChoices(species, pid);
+            const wanted = set.ability ?? species.abilities[set.abilitySlot ?? 0];
+            const slot = Math.max(0, choices.indexOf(wanted));
+            const where =
+              party && save.partyCount < 6 ? { kind: 'party' } : { kind: 'box', box: 0 };
+            const options = {
+              species: set.species,
+              level: Math.max(1, Math.min(100, set.level || 50)),
+              moves: (set.moves || []).filter(Boolean).slice(0, 4),
+              pid,
+              abilitySlot: set.abilitySlot ?? slot,
+              evs: set.evs,
+              heldItem: set.item || undefined,
+              nature: set.nature,
+              speedDown: !!set.speedDown,
+            };
+            const ref = save.createMon(where, options);
+            if (!first) first = ref;
+            placed++;
+          }
+        });
+        return first;
+      }, `${sets.length} Pokémon added from the team builder.`);
+      return placed;
+    },
   };
   window.addEventListener('beforeunload', e => {
     if (dirty || save?.changedBytes()) {

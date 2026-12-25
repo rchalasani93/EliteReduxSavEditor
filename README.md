@@ -1,5 +1,19 @@
 # Redux Save Studio
 
+## The studio: guide and tools
+
+Beside the save editor, the site has a section bar for an Elite Redux guide and tools. Everything runs in the browser and works offline:
+
+- **Pokédex**: every Pokémon and form with abilities, innates, stats (with Lv 100 ranges), evolutions, type matchups, height and weight, egg groups, where to catch it, and level-up, TM/tutor and egg moves. Filter by type, ability or innate, learnable move and base total; sort by any stat.
+- **Abilities, Moves, Items, Natures, Type chart, Compare**: browse and filter; each ability and move lists who has or learns it.
+- **Trainers**: all 895 trainers with their Ace, Elite and Hell teams, grouped into Gym Leaders, Elite Four, Champions, rivals, Teams Aqua and Magma and more.
+- **Team builder**: six full sets, a type matchup table with defence and coverage scores, share links, Showdown text in and out, your save's party in, and one click to put the team into your save (one undoable edit).
+- **Damage calculator**: main-series formula with stat stages, weather, screens, crits, burns, items and the most common Elite Redux abilities and innates as the game describes them. Every result shows its working and lists any ability on either side it does not model.
+- **Run tracker**: a Nuzlocke run per save with encounters by area, party, fallen and missed Pokémon, level caps and the next gym leader's team, filled in from where each Pokémon in your save was caught.
+- **Light and dark themes**, global search (`/` or Ctrl+K).
+
+The guide data (`src/guide.json`) is built by `node scripts/guide.cjs <gameData.json> <version> --rom <rom.gba>` from ER Nextdex's file for the same build, with every species, move and item ID checked against the ROM-read catalog; the map section names come from the ROM. Elite Redux uses the standard type chart. Battle simulation is not included: matching the game's AI would need its private source code.
+
 Build the editor with `npm run build`, then open the generated **Redux Save Studio.html** in a modern browser. The generated editor is a standalone offline application: no install, server, account, or internet connection is needed to use it. Your save is read and edited only in browser memory.
 
 The editor supports the modern Elite Redux 20-section format and 128 KB `.sav` / `.srm` battery saves. It reads and edits party Pokémon, all 26 PC boxes, game settings, the trainer card, money, PC box names and the bag. It does not convert older save formats.

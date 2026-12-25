@@ -8,9 +8,17 @@
     />
     <meta
       name="description"
-      content="Free Pokémon Elite Redux save editor that runs in your browser and works offline. Edit party and PC Pokémon, search ability combinations and manage game settings. Your save is never uploaded."
+      content="Free Pokémon Elite Redux save editor, Pokédex, team builder, damage calculator, trainer teams and Nuzlocke tracker. Runs in your browser and works offline; your save is never uploaded."
     />
     <title>Elite Redux Save Editor – Redux Save Studio</title>
+    <meta name="theme-color" content="#f3eee3" />
+    <script>
+      // Apply the saved theme before the page draws, so it never flashes the other one.
+      try {
+        const t = localStorage.getItem('er-theme');
+        if (t === 'dark' || t === 'light') document.documentElement.dataset.theme = t;
+      } catch {}
+    </script>
     <link rel="canonical" href="https://rchalasani93.github.io/EliteReduxSavEditor/" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Redux Save Studio" />
@@ -18,11 +26,11 @@
     <meta property="og:title" content="Elite Redux Save Editor – Redux Save Studio" />
     <meta
       property="og:description"
-      content="Edit your Pokémon Elite Redux save in the browser: party and PC Pokémon, ability combinations and game settings. Works offline."
+      content="Elite Redux save editor with a Pokédex, team builder, damage calculator, trainer teams and run tracker. Works offline; your save stays on your device."
     />
     <meta name="twitter:card" content="summary" />
     <script type="application/ld+json">
-      {"@context":"https://schema.org","@type":"WebApplication","name":"Redux Save Studio","alternateName":"Elite Redux Save Editor","url":"https://rchalasani93.github.io/EliteReduxSavEditor/","description":"A private, offline-capable save editor for Pokémon Elite Redux. Edit party and PC Pokémon, search ability combinations and manage game settings.","applicationCategory":"GameApplication","operatingSystem":"Any","browserRequirements":"Requires JavaScript","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
+      {"@context":"https://schema.org","@type":"WebApplication","name":"Redux Save Studio","alternateName":"Elite Redux Save Editor","url":"https://rchalasani93.github.io/EliteReduxSavEditor/","description":"A private, offline-capable save editor and companion for Pokémon Elite Redux: party and PC editing, ability combinations, game settings, Pokédex, team builder, damage calculator, trainer teams and a Nuzlocke run tracker.","featureList":["Elite Redux save editor (.sav and .srm) with ability and innate search","Pokédex with abilities, innates, level-up moves and wild encounters","Trainer teams on Ace, Elite and Hell difficulty","Team builder with share links and send-to-save","Damage calculator with Elite Redux abilities","Nuzlocke run tracker filled in from your save"],"applicationCategory":"GameApplication","operatingSystem":"Any","browserRequirements":"Requires JavaScript","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
     </script>
     <style>
       /* STYLES */
@@ -46,17 +54,41 @@
         ><button type="button" class="primary" id="analytics-yes">Allow</button>
       </div>
     </div>
+    <a class="skip-link" href="#main">Skip to content</a>
     <header class="topbar">
-      <a class="brand" href="#" aria-label="Redux Save Studio home"
+      <a class="brand" href="#/" aria-label="Redux Save Studio, save editor"
         ><span class="brand-mark" aria-hidden="true">R</span
-        ><span>REDUX <b>SAVE STUDIO</b><small id="brand-version">ELITE REDUX</small></span></a
+        ><span class="brand-text">Redux Save Studio<small id="brand-version">ELITE REDUX</small></span></a
       >
+      <div class="global-search" role="search">
+        <label for="global-search" class="sr-only">Search Pokémon, moves, abilities, items and trainers</label>
+        <input
+          id="global-search"
+          type="search"
+          placeholder="Search Pokémon, moves, abilities…"
+          autocomplete="off"
+          role="combobox"
+          aria-expanded="false"
+          aria-controls="global-results"
+          aria-autocomplete="list"
+        /><kbd aria-hidden="true">/</kbd>
+        <ul id="global-results" role="listbox" aria-label="Search results" hidden></ul>
+      </div>
       <div class="top-actions">
         <span class="privacy"><i></i> Your save stays on this device</span
+        ><button id="theme-button" class="quiet" type="button" aria-pressed="false">Dark mode</button
         ><button id="help-button" class="quiet">How to use</button>
       </div>
     </header>
-    <main>
+    <nav class="site-nav" aria-label="Sections">
+      <a href="#/" data-nav="save">Save editor</a><a href="#/pokedex" data-nav="pokedex">Pokédex</a
+      ><a href="#/abilities" data-nav="abilities">Abilities</a><a href="#/moves" data-nav="moves">Moves</a
+      ><a href="#/items" data-nav="items">Items</a><a href="#/trainers" data-nav="trainers">Trainers</a
+      ><a href="#/team" data-nav="team">Team builder</a><a href="#/calc" data-nav="calc">Damage calc</a
+      ><a href="#/run" data-nav="run">Run tracker</a><a href="#/more" data-nav="more">More</a>
+    </nav>
+    <main id="main">
+      <section id="guide" class="guide" hidden aria-live="polite"></section>
       <section id="welcome">
         <div class="hero">
           <h1>Edit your Elite Redux save</h1>
@@ -129,6 +161,28 @@
           Works offline. No account needed for the downloaded editor. Your original file is never
           overwritten.
         </p>
+        <h2 class="welcome-tools-title">Also in the studio</h2>
+        <dl class="capabilities tool-links">
+          <dt><a href="#/pokedex">Pokédex</a></dt>
+          <dd>
+            Every Pokémon and form with abilities, innates, stats, level-up moves, evolutions and
+            where to catch it.
+          </dd>
+          <dt><a href="#/trainers">Trainers</a></dt>
+          <dd>Gym leaders, the Elite Four and every other trainer, on Ace, Elite and Hell.</dd>
+          <dt><a href="#/team">Team builder</a></dt>
+          <dd>
+            Six full sets with type matchups, share links, Showdown text, and one click to put
+            them in your save.
+          </dd>
+          <dt><a href="#/calc">Damage calculator</a></dt>
+          <dd>Damage ranges and KO chances with Elite Redux abilities, items and weather.</dd>
+          <dt><a href="#/run">Run tracker</a></dt>
+          <dd>
+            One encounter per area, your party and the fallen, filled in from where each Pokémon
+            in your save was caught.
+          </dd>
+        </dl>
       </section>
       <section id="workspace" hidden>
         <div class="savebar">
@@ -347,6 +401,9 @@
     <script id="pokemon-icons" type="application/json">
       /* ICONS */
     </script>
+    <script id="guide-data" type="application/json">
+      /* GUIDE_DATA */
+    </script>
     <script id="core-code">
       /* CORE */
     </script>
@@ -364,6 +421,18 @@
     </script>
     <script>
       /* APP */
+    </script>
+    <script id="calc-code">
+      /* CALC */
+    </script>
+    <script id="guide-code">
+      /* GUIDE */
+    </script>
+    <script id="tools-code">
+      /* TOOLS */
+    </script>
+    <script id="community-code">
+      /* COMMUNITY */
     </script>
   </body>
 </html>

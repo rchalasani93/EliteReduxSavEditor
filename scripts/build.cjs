@@ -27,6 +27,10 @@ for (const [marker, file] of [
   ['STORY', 'story.js'],
   ['HTML', 'html.js'],
   ['APP', 'app.js'],
+  ['CALC', 'calc.js'],
+  ['GUIDE', 'guide.js'],
+  ['TOOLS', 'tools.js'],
+  ['COMMUNITY', 'community.js'],
 ])
   html = html.replace(`/* ${marker} */`, () =>
     fs.readFileSync(path.join(root, 'src', file), 'utf8').replace(/<\/script/gi, '<\\/script'),
@@ -58,10 +62,20 @@ if (gaId) {
 // The standalone file (and the editor's offline download) carries the sprites inside it. The
 // hosted site serves them as a separate file named by its content hash, so the page shows
 // quickly and the sprites follow in the background; a changed sprite set gets a new name.
-const standalone = html.replace('/* ICONS */', () => icons.replace(/<\/script/gi, '<\\/script'));
+// The guide data (level-up moves, encounters, trainers) is handled the same way as the sprites.
+const guide = JSON.stringify(JSON.parse(fs.readFileSync(path.join(root, 'src/guide.json'), 'utf8')));
+const guideFile = `guide-${createHash('sha256').update(guide).digest('hex').slice(0, 16)}.json`;
+const standalone = html
+  .replace('/* ICONS */', () => icons.replace(/<\/script/gi, '<\\/script'))
+  .replace('/* GUIDE_DATA */', () => guide.replace(/<\/script/gi, '<\\/script'));
 const iconsFile = `icons-${createHash('sha256').update(icons).digest('hex').slice(0, 16)}.json`;
 const hosted = html
   .replace('/* ICONS */', '{"images":{}}')
+  .replace('/* GUIDE_DATA */', '{}')
+  .replace(
+    '<script id="guide-data" type="application/json">',
+    `<script id="guide-data" type="application/json" data-src="${guideFile}">`,
+  )
   .replace(
     '<script id="pokemon-icons" type="application/json">',
     `<script id="pokemon-icons" type="application/json" data-src="${iconsFile}">`,
@@ -73,7 +87,7 @@ const hosted = html
 const dist = path.join(root, 'dist');
 fs.mkdirSync(dist, { recursive: true });
 for (const old of fs.readdirSync(dist))
-  if (/^icons-[a-f0-9]+\.json$/.test(old)) fs.rmSync(path.join(dist, old));
+  if (/^(icons|guide)-[a-f0-9]+\.json$/.test(old)) fs.rmSync(path.join(dist, old));
 fs.writeFileSync(path.join(dist, 'index.html'), hosted);
 // Production gets a sitemap for Google Search Console. The /dev/ preview is noindex, so it has none.
 const sitemap = path.join(dist, 'sitemap.xml');
@@ -84,8 +98,9 @@ else
     '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url>\n    <loc>https://rchalasani93.github.io/EliteReduxSavEditor/</loc>\n  </url>\n</urlset>\n',
   );
 fs.writeFileSync(path.join(dist, iconsFile), icons);
+fs.writeFileSync(path.join(dist, guideFile), guide);
 fs.writeFileSync(path.join(root, 'Redux Save Studio.html'), standalone);
 const kb = text => Math.round(Buffer.byteLength(text) / 1024);
 console.log(
-  `Built the editor: site page ${kb(hosted)} KB + sprites ${kb(icons)} KB (${iconsFile}); standalone file ${kb(standalone)} KB.`,
+  `Built the editor: site page ${kb(hosted)} KB + sprites ${kb(icons)} KB (${iconsFile}) + guide data ${kb(guide)} KB (${guideFile}); standalone file ${kb(standalone)} KB.`,
 );
