@@ -633,3 +633,35 @@ test('Add many can mark more species caught than it adds', () => {
   s.undo();
   for (const id of [26, 172, 25]) assert.equal(s.pokedex().caught(no(id)), 0);
 });
+
+test('checks before export flag a party Pokémon above the level cap', () => {
+  const s = new core.Save(fixture(), catalog);
+  assert.deepEqual(s.checks(), []);
+  s.editMon(party(0), { level: s.cap() + 5 });
+  let found = s.checks();
+  assert.ok(
+    found.some(c => c.level === 'warning' && /cap/i.test(c.text)),
+    'over the level cap',
+  );
+  s.undo();
+  s.editMon(party(0), { level: 1 });
+  found = s.checks();
+  assert.ok(!found.some(c => c.level === 'error'), 'a normal edit raises no errors');
+  assert.ok(found.every(c => c.ref?.kind === 'party' || !c.ref));
+});
+
+test('comparing two saves lists only what changed', () => {
+  const a = new core.Save(fixture(), catalog),
+    b = new core.Save(fixture(), catalog);
+  assert.deepEqual(core.compareSaves(a, b), []);
+  b.editMon(party(0), { level: 30 });
+  b.setMoney?.({ money: 4321 });
+  const diff = core.compareSaves(a, b),
+    text = JSON.stringify(diff);
+  assert.ok(
+    diff.some(s => s.section.startsWith('Party')),
+    text,
+  );
+  assert.match(text, /Lv 30/);
+  assert.ok(!/Trainer ID/.test(text));
+});

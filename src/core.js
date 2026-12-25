@@ -1653,6 +1653,103 @@
         }
       });
     }
+    // Problems the game may not handle, found before an export. Each is
+    // { level: 'error' | 'warning' | 'note', ref?, text }. Errors can crash or soft-lock the game.
+    checks() {
+      const out = [];
+      const name = m =>
+        `${m.nickname || this.catalog.species[m.species]?.name || 'Pokémon'} (${m.ref.kind === 'party' ? `party ${m.ref.slot + 1}` : `box ${m.ref.box + 1}, slot ${m.ref.slot + 1}`})`;
+      const mons = [
+        ...this.party(),
+        ...Array.from({ length: 26 }, (_, b) => this.box(b)).flat(),
+      ].filter(m => m.species);
+      const party = this.party().filter(m => m.species);
+      if (!party.length)
+        out.push({
+          level: 'error',
+          text: 'The party is empty. The game needs at least one Pokémon.',
+        });
+      const seen = this.pokedex().counts().seen;
+      if (seen > 999)
+        out.push({
+          level: 'error',
+          text: `The Pokédex has ${seen} seen; the game crashes at 1,000. Remove some in the Pokédex tab.`,
+        });
+      const cap = this.cap();
+      for (const m of mons) {
+        const sp = this.catalog.species[m.species];
+        if (!sp) {
+          out.push({
+            level: 'error',
+            ref: m.ref,
+            text: `${name(m)}: species ${m.species} is not in this game version.`,
+          });
+          continue;
+        }
+        const moves = m.moves.filter(Boolean);
+        if (!moves.length)
+          out.push({
+            level: 'error',
+            ref: m.ref,
+            text: `${name(m)} has no moves and cannot battle.`,
+          });
+        const unlearnable = moves.filter(id => !sp.learnset.includes(id) && this.catalog.moves[id]);
+        if (unlearnable.length)
+          out.push({
+            level: 'note',
+            ref: m.ref,
+            text: `${name(m)} knows ${unlearnable.map(id => this.catalog.moves[id].name).join(', ')}, which ${sp.name} can't learn normally.`,
+          });
+        const unknown = moves.filter(id => !this.catalog.moves[id]);
+        if (unknown.length)
+          out.push({
+            level: 'error',
+            ref: m.ref,
+            text: `${name(m)} has a move ID this game doesn't have (${unknown.join(', ')}).`,
+          });
+        const total = m.evs.reduce((a, b) => a + b, 0);
+        if (total > 510 || m.evs.some(e => e > 252))
+          out.push({
+            level: 'warning',
+            ref: m.ref,
+            text: `${name(m)} has ${total} EVs (the game's limit is 510, 252 per stat).`,
+          });
+        if (m.heldItem && !this.catalog.items[m.heldItem])
+          out.push({
+            level: 'error',
+            ref: m.ref,
+            text: `${name(m)} holds an item this game doesn't have (${m.heldItem}).`,
+          });
+        if (m.ref.kind === 'party' && m.level > cap)
+          out.push({
+            level: 'warning',
+            ref: m.ref,
+            text: `${name(m)} is level ${m.level}, above the level cap of ${cap}.`,
+          });
+      }
+      // Species-clause style note: the same evolutionary family twice in the party.
+      const parentOf = new Map();
+      for (const s of Object.values(this.catalog.species))
+        for (const e of s.evolves || []) parentOf.set(e, s.id);
+      const family = id => {
+        let root = id;
+        for (let i = 0; i < 8 && parentOf.has(root); i++) root = parentOf.get(root);
+        return root;
+      };
+      const fams = new Map();
+      for (const m of party) {
+        if (!this.catalog.species[m.species]) continue;
+        const f = family(m.species);
+        if (fams.has(f))
+          out.push({
+            level: 'note',
+            ref: m.ref,
+            text: `${name(m)} is from the same family as ${name(fams.get(f))} (a Nuzlocke dupe).`,
+          });
+        else fams.set(f, m);
+      }
+      return out;
+    }
     changedBytes() {
       let n = 0;
       for (let i = 0; i < this.bytes.length; i++) if (this.bytes[i] !== this.original[i]) n++;
@@ -1675,6 +1772,109 @@
       new Save(copy, this.catalog);
       return copy;
     }
+  }
+  // ---- Comparing two saves ------------------------------------------------------------------
+  // What differs between two saves: trainer card, money, badges, Pokédex, settings, items,
+  // story flags and every party and PC slot. Returns [{ section, items: [{ label, before, after }] }].
+  function compareSaves(a, b) {
+    const cat = b.catalog;
+    const sections = [];
+    const add = (section, label, before, after) => {
+      if (String(before) === String(after)) return;
+      let s = sections.find(x => x.section === section);
+      if (!s) sections.push((s = { section, items: [] }));
+      s.items.push({ label, before: String(before), after: String(after) });
+    };
+    const ta = a.trainer(),
+      tb = b.trainer();
+    add('Trainer', 'Name', ta.name, tb.name);
+    add('Trainer', 'Trainer ID', ta.id, tb.id);
+    add(
+      'Trainer',
+      'Play time',
+      `${ta.hours}:${String(ta.minutes).padStart(2, '0')}`,
+      `${tb.hours}:${String(tb.minutes).padStart(2, '0')}`,
+    );
+    const ma = a.money(),
+      mb = b.money();
+    add('Trainer', 'Money', ma.money, mb.money);
+    add('Trainer', 'Coins', ma.coins, mb.coins);
+    add('Trainer', 'Badges', a.badge(), b.badge());
+    const da = a.pokedex().counts(),
+      db = b.pokedex().counts();
+    add('Pokédex', 'Seen', da.seen, db.seen);
+    add('Pokédex', 'Caught', da.caught, db.caught);
+    const oa = a.options(),
+      ob = b.options();
+    for (const k of Object.keys(ob))
+      add('Settings', k.replace(/([A-Z])/g, ' $1').toLowerCase(), oa[k], ob[k]);
+    const ia = new Set(a.ownedItems()),
+      ib = new Set(b.ownedItems());
+    const gained = [...ib].filter(i => !ia.has(i)),
+      lost = [...ia].filter(i => !ib.has(i));
+    const itemName = i => cat.items[i]?.name || `item ${i}`;
+    if (gained.length)
+      add(
+        'Items',
+        `Gained ${gained.length}`,
+        '',
+        gained.slice(0, 30).map(itemName).join(', ') + (gained.length > 30 ? '…' : ''),
+      );
+    if (lost.length)
+      add(
+        'Items',
+        `Lost ${lost.length}`,
+        lost.slice(0, 30).map(itemName).join(', ') + (lost.length > 30 ? '…' : ''),
+        '',
+      );
+    let flags = 0;
+    const fa = a.read(FLAGS, FLAG_BYTES),
+      fb = b.read(FLAGS, FLAG_BYTES);
+    for (let i = 0; i < FLAG_BYTES; i++) for (let x = fa[i] ^ fb[i]; x; x &= x - 1) flags++;
+    if (flags) add('Story', 'Event flags changed', '', flags);
+    const describe = m => {
+      if (!m.species) return 'empty';
+      const sp = cat.species[m.species]?.name || `#${m.species}`;
+      return `${m.nickname && m.nickname.toLowerCase() !== sp.toLowerCase() ? `${m.nickname} (${sp})` : sp} Lv ${m.level}`;
+    };
+    const detail = (x, y) => {
+      const out = [];
+      if (x.nature !== y.nature) out.push(`nature ${NATURES[x.nature]} → ${NATURES[y.nature]}`);
+      if (x.heldItem !== y.heldItem)
+        out.push(
+          `item ${cat.items[x.heldItem]?.name || 'none'} → ${cat.items[y.heldItem]?.name || 'none'}`,
+        );
+      if (x.moves.join() !== y.moves.join())
+        out.push(
+          `moves ${y.moves
+            .filter(Boolean)
+            .map(id => cat.moves[id]?.name || id)
+            .join(', ')}`,
+        );
+      if (x.evs.join() !== y.evs.join()) out.push(`EVs ${y.evs.join('/')}`);
+      if (x.pid !== y.pid) out.push('new PID (ability, innates or shininess)');
+      if (!!x.shiny !== !!y.shiny) out.push(y.shiny ? 'now shiny' : 'no longer shiny');
+      return out.join('; ');
+    };
+    const slot = (x, y, label) => {
+      if (!x.species && !y.species) return;
+      const section = label.startsWith('Party') ? 'Party' : 'PC';
+      if (x.species !== y.species) return add(section, label, describe(x), describe(y));
+      const d = detail(x, y);
+      const before = describe(x),
+        after = describe(y);
+      if (before !== after || d) add(section, label, before, d ? `${after}: ${d}` : after);
+    };
+    const pa = a.party(),
+      pb = b.party();
+    for (let i = 0; i < 6; i++)
+      slot(pa[i] || { species: 0 }, pb[i] || { species: 0 }, `Party ${i + 1}`);
+    for (let box = 0; box < 26; box++) {
+      const ba = a.box(box),
+        bb = b.box(box);
+      for (let i = 0; i < 30; i++) slot(ba[i], bb[i], `Box ${box + 1}, slot ${i + 1}`);
+    }
+    return sections;
   }
   // ---- Game versions --------------------------------------------------------------------------
   // A newer build is bundled as a patch over the base catalog: changed entries replace the base ones
@@ -1916,6 +2116,7 @@
     maxPP,
     NATURES,
     natureEffect,
+    compareSaves,
     SECTION,
     DATA,
     SIGNATURE,

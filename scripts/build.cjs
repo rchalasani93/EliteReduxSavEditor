@@ -30,15 +30,23 @@ for (const [marker, file] of [
   ['CALC', 'calc.js'],
   ['GUIDE', 'guide.js'],
   ['TOOLS', 'tools.js'],
+  ['HISTORY', 'history.js'],
+  ['PREP', 'prep.js'],
+  ['ROMTOOL', 'romtool.js'],
   ['COMMUNITY', 'community.js'],
+  ['ROMWORKER', '../scripts/rom.cjs'],
 ])
   html = html.replace(`/* ${marker} */`, () =>
     fs.readFileSync(path.join(root, 'src', file), 'utf8').replace(/<\/script/gi, '<\\/script'),
   );
+html = html.replace('__VERSION__', require(path.join(root, 'package.json')).version);
 // ER_CHANNEL=dev marks the preview build published under /dev/ from the develop branch.
 if (process.env.ER_CHANNEL === 'dev') {
   html = html
-    .replace('<title>Elite Redux Save Editor – Redux Save Studio</title>', '<title>Redux Save Studio (dev)</title>')
+    .replace(
+      '<title>Elite Redux Save Editor – Redux Save Studio</title>',
+      '<title>Redux Save Studio (dev)</title>',
+    )
     .replace(
       '<meta charset="utf-8" />',
       '<meta charset="utf-8" />\n    <meta name="robots" content="noindex" />',
@@ -63,7 +71,9 @@ if (gaId) {
 // hosted site serves them as a separate file named by its content hash, so the page shows
 // quickly and the sprites follow in the background; a changed sprite set gets a new name.
 // The guide data (level-up moves, encounters, trainers) is handled the same way as the sprites.
-const guide = JSON.stringify(JSON.parse(fs.readFileSync(path.join(root, 'src/guide.json'), 'utf8')));
+const guide = JSON.stringify(
+  JSON.parse(fs.readFileSync(path.join(root, 'src/guide.json'), 'utf8')),
+);
 const guideFile = `guide-${createHash('sha256').update(guide).digest('hex').slice(0, 16)}.json`;
 const standalone = html
   .replace('/* ICONS */', () => icons.replace(/<\/script/gi, '<\\/script'))
@@ -82,12 +92,53 @@ const hosted = html
   )
   .replace(
     '<meta charset="utf-8" />',
-    `<meta charset="utf-8" />\n    <link rel="preload" href="${iconsFile}" as="fetch" crossorigin="anonymous" />`,
+    `<meta charset="utf-8" />\n    <link rel="preload" href="${iconsFile}" as="fetch" crossorigin="anonymous" />\n    <link rel="manifest" href="manifest.webmanifest" />\n    <link rel="apple-touch-icon" href="apple-touch-icon.png" />\n    <meta name="apple-mobile-web-app-title" content="Save Studio" />`,
   );
 const dist = path.join(root, 'dist');
 fs.mkdirSync(dist, { recursive: true });
 for (const old of fs.readdirSync(dist))
   if (/^(icons|guide)-[a-f0-9]+\.json$/.test(old)) fs.rmSync(path.join(dist, old));
+// Installable app: manifest, icons and a service worker (hosted site only; the standalone file
+// is opened from disk, where none of these apply).
+const dev = process.env.ER_CHANNEL === 'dev';
+const appIcons = ['icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
+for (const f of appIcons) fs.copyFileSync(path.join(root, 'src/app-icons', f), path.join(dist, f));
+const manifest = {
+  name: dev ? 'Redux Save Studio (dev)' : 'Redux Save Studio',
+  short_name: dev ? 'Studio dev' : 'Save Studio',
+  description: 'Elite Redux save editor, Pokédex, team builder, damage calculator and run tracker.',
+  id: './',
+  start_url: './',
+  scope: './',
+  display: 'standalone',
+  background_color: '#f3eee3',
+  theme_color: '#f3eee3',
+  icons: [
+    { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
+    { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },
+    { src: 'icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+  ],
+  file_handlers: [{ action: './', accept: { 'application/octet-stream': ['.sav', '.srm'] } }],
+  share_target: {
+    action: './share-target',
+    method: 'POST',
+    enctype: 'multipart/form-data',
+    params: { files: [{ name: 'save', accept: ['.sav', '.srm', 'application/octet-stream'] }] },
+  },
+};
+fs.writeFileSync(path.join(dist, 'manifest.webmanifest'), JSON.stringify(manifest, null, 2));
+const precache = ['./', 'manifest.webmanifest', iconsFile, guideFile, ...appIcons];
+const swVersion = createHash('sha256')
+  .update(hosted + JSON.stringify(precache))
+  .digest('hex')
+  .slice(0, 16);
+fs.writeFileSync(
+  path.join(dist, 'sw.js'),
+  fs
+    .readFileSync(path.join(root, 'src/sw.js'), 'utf8')
+    .replace('__VERSION__', swVersion)
+    .replace('__FILES__', JSON.stringify(precache)),
+);
 fs.writeFileSync(path.join(dist, 'index.html'), hosted);
 // Production gets a sitemap for Google Search Console. The /dev/ preview is noindex, so it has none.
 const sitemap = path.join(dist, 'sitemap.xml');

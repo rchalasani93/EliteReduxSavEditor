@@ -2533,16 +2533,51 @@
   function drawRosterActions() {
     const off = !!save.damaged.length;
     $('roster-actions').innerHTML =
-      `<button type="button" id="add-mon" ${off ? 'disabled' : ''}>＋ Add Pokémon</button><button type="button" id="add-many" ${off ? 'disabled' : ''}>Add many…</button><button type="button" id="add-megas" ${off ? 'disabled' : ''}>Megas & Primals…</button>${roster === 'party' ? `<button type="button" id="heal-party" ${off ? 'disabled' : ''}>Heal party</button><button type="button" id="friendship-party" ${off ? 'disabled' : ''}>Max friendship</button>` : ''}`;
+      `<button type="button" id="add-mon" ${off ? 'disabled' : ''}>＋ Add Pokémon</button><button type="button" id="add-many" ${off ? 'disabled' : ''}>Add many…</button><button type="button" id="add-megas" ${off ? 'disabled' : ''}>Megas & Primals…</button>${roster === 'party' ? `<button type="button" id="heal-party" ${off ? 'disabled' : ''}>Heal party</button><button type="button" id="cap-party" ${off ? 'disabled' : ''}>Party to level cap (${save.cap()})</button><button type="button" id="evs-party" ${off ? 'disabled' : ''}>EVs for each nature</button><button type="button" id="friendship-party" ${off ? 'disabled' : ''}>Max friendship</button>` : ''}`;
     $('add-mon').onclick = () => openAddDialog();
     $('add-many').onclick = () => openBulkAddDialog();
     $('add-megas').onclick = () => openMegaDialog();
     $('heal-party')?.addEventListener('click', () => {
       if (guard()) apply(() => save.healParty(), 'Party healed: full HP, PP and no status.');
     });
+    $('cap-party')?.addEventListener('click', () => {
+      if (!guard()) return;
+      const cap = save.cap();
+      apply(() => {
+        save.transact(`Party to level ${cap}`, () => {
+          for (const m of save.party())
+            if (m.species && m.level !== cap) save.editMon(m.ref, { level: cap });
+        });
+      }, `Party set to level ${cap}, the current level cap. Stats were recalculated; moves are unchanged.`);
+    });
+    $('evs-party')?.addEventListener('click', () => {
+      if (!guard()) return;
+      apply(() => {
+        save.transact('EVs for each nature', () => {
+          for (const m of save.party())
+            if (m.species) save.editMon(m.ref, { evs: natureSpread(m) });
+        });
+      }, 'Each party Pokémon got 508 EVs matching its nature: the boosted stat and Speed or HP, see each one for details.');
+    });
     $('friendship-party')?.addEventListener('click', () => {
       if (guard()) apply(() => save.maxFriendshipParty(), 'Party friendship set to 255.');
     });
+  }
+  // A 252/252/4 spread that follows the nature: attackers put 252 in the raised attacking stat and
+  // Speed; Speed natures add the better attacking stat; defensive natures go HP and that defence;
+  // neutral natures use the higher attacking stat and Speed. Order: HP Atk Def SpA SpD Spe.
+  function natureSpread(m) {
+    const sp = catalog.species[m.species];
+    const e = ERCore.natureEffect(m.nature);
+    const ev = [0, 0, 0, 0, 0, 0];
+    const best = sp && sp.base[3] > sp.base[1] ? 3 : 1;
+    const idx = { Atk: 1, Def: 2, SpA: 3, SpD: 4, Spe: 5 };
+    const up = e ? idx[e.up] : null;
+    if (up === 1 || up === 3) [ev[up], ev[5], ev[0]] = [252, 252, 4];
+    else if (up === 5) [ev[5], ev[best], ev[0]] = [252, 252, 4];
+    else if (up === 2 || up === 4) [ev[0], ev[up], ev[up === 2 ? 4 : 2]] = [252, 252, 4];
+    else [ev[best], ev[5], ev[0]] = [252, 252, 4];
+    return ev;
   }
   // ---- Trainer & bag tab --------------------------------------------------------------------
   let boxesOpen = false;
@@ -4047,10 +4082,13 @@
         Object.entries(GAME_VERSIONS)
           .map(([v, label]) => `<option value="${html(v)}">${html(label)}</option>`)
           .join('') +
-        (current ? '' : `<option value="custom">Imported: ${html(catalog.version)}</option>`);
+        (current
+          ? ''
+          : `<option value="custom">${catalog.fromRom ? 'From your ROM' : 'Imported'}: ${html(catalog.version)}</option>`);
       select.value = current || 'custom';
     }
-    $('brand-version').textContent = `ELITE REDUX · ${current || 'CUSTOM'} DATA`;
+    $('brand-version').textContent =
+      `ELITE REDUX · ${current || (catalog.fromRom ? 'YOUR ROM' : 'CUSTOM')} DATA`;
   }
   function chooseVersion(version, select) {
     const next = bundled[version];
@@ -4069,7 +4107,7 @@
     rememberVersion(version);
     setCatalog(next);
   }
-  function setCatalog(next) {
+  function setCatalog(next, { quiet = false } = {}) {
     try {
       if (
         !next.config ||
@@ -4098,29 +4136,39 @@
           [...s.abilities, ...s.innates].some(id => !next.abilities[id])
         )
           throw new Error(`Invalid species data for #${s.id}.`);
-      const old = save.catalog;
-      save.catalog = next;
-      try {
-        for (const m of save.party()) save.assertMon(m);
-        for (let i = 0; i < 26; i++) for (const m of save.box(i)) if (m.species) save.assertMon(m);
-      } catch (e) {
-        save.catalog = old;
-        throw e;
+      if (save) {
+        const old = save.catalog;
+        save.catalog = next;
+        try {
+          for (const m of save.party()) save.assertMon(m);
+          for (let i = 0; i < 26; i++)
+            for (const m of save.box(i)) if (m.species) save.assertMon(m);
+        } catch (e) {
+          save.catalog = old;
+          throw e;
+        }
+        resetSearch();
       }
-      resetSearch();
       catalog = next;
       buildLists();
-      sync();
-      drawRoster();
-      render();
+      if (save) {
+        sync();
+        drawRoster();
+        render();
+      }
       drawVersionPickers();
-      notify(
-        bundledVersionOf(next)
-          ? `Using Elite Redux ${next.version} data. Abilities and innates now follow that build.`
-          : 'Game data profile loaded. Verify it matches your ROM.',
-      );
+      if (!quiet)
+        notify(
+          bundledVersionOf(next)
+            ? `Using Elite Redux ${next.version} data. Abilities and innates now follow that build.`
+            : next.fromRom
+              ? `Using the game data read from your ROM (${next.version}).`
+              : 'Game data profile loaded. Verify it matches your ROM.',
+        );
+      return true;
     } catch (e) {
       fail(e);
+      return false;
     }
   }
   function renderReview() {
@@ -4172,15 +4220,55 @@
       .trim();
     return name || fallback;
   }
-  function exportSave(ext) {
+  // Checks first: errors and warnings open a review dialog; notes go into the export message.
+  function exportSave(ext, { checked = false } = {}) {
     if (!guard(() => exportSave(ext))) return;
+    let found = [];
+    try {
+      found = save.checks();
+    } catch {
+      found = [];
+    }
+    const serious = found.filter(c => c.level !== 'note');
+    if (!checked && serious.length) {
+      const label = { error: 'Problem', warning: 'Check', note: 'Note' };
+      const dialog = openDialog(
+        'Before you export',
+        `${serious.length} thing${serious.length === 1 ? '' : 's'} the game may not handle.`,
+        `<ul class="check-list">${found
+          .map(
+            (c, i) =>
+              `<li class="check-${c.level}"><b>${label[c.level]}</b><span>${html(c.text)}</span>${c.ref ? `<button type="button" class="quiet" data-check="${i}">Show</button>` : ''}</li>`,
+          )
+          .join(
+            '',
+          )}</ul><p class="field-help">Problems can crash or soft-lock the game. Checks are worth a look. Notes are only for your information.</p><div class="actions-inline"><button type="button" data-close>Go back</button><button type="button" class="primary" data-export-anyway>Export anyway</button></div>`,
+      );
+      dialog.querySelectorAll('[data-check]').forEach(
+        b =>
+          (b.onclick = () => {
+            closeDialog(dialog);
+            selectTarget(found[+b.dataset.check].ref);
+            tab = 'pokemon';
+            drawRoster();
+            render();
+          }),
+      );
+      dialog.querySelector('[data-export-anyway]').onclick = () => {
+        closeDialog(dialog);
+        exportSave(ext, { checked: true });
+      };
+      return;
+    }
+    const notes = found.filter(c => c.level === 'note').length;
     try {
       const bytes = save.export();
       const suffix = ext || (filename.toLowerCase().endsWith('.srm') ? 'srm' : 'sav');
       download(bytes, `${exportName()}.${suffix}`);
       notify(
-        `Export verified: 20 valid sections, 128 KB${save.extra ? ` + ${save.extra} bytes of emulator data kept` : ''}.`,
+        `Export verified: 20 valid sections, 128 KB${save.extra ? ` + ${save.extra} bytes of emulator data kept` : ''}.${serious.length ? ` Exported with ${serious.length} unresolved check${serious.length === 1 ? '' : 's'}.` : notes ? ` ${notes} note${notes === 1 ? '' : 's'} (shown when you export with problems).` : ' All checks passed.'}`,
       );
+      window.ERHistory?.record(bytes, `${exportName()}.${suffix}`, 'Exported');
       sync();
     } catch (e) {
       fail(e);
@@ -4199,7 +4287,8 @@
       return;
     }
     try {
-      const next = new ERCore.Save(await file.arrayBuffer(), catalog);
+      const raw = new Uint8Array(await file.arrayBuffer());
+      const next = new ERCore.Save(raw.slice(), catalog);
       // Switch to the build this save most likely comes from (bundled data only).
       let switched = null,
         asked = null;
@@ -4252,6 +4341,8 @@
       sync();
       drawRoster();
       render();
+      if (!demo && !next.damaged.length) window.ERHistory?.record(raw, file.name, 'Opened');
+      if (location.hash && !/^#\/?$/.test(location.hash)) location.hash = '#/';
       notify(
         save.damaged.length
           ? 'This save has checksum errors; editing is disabled.'
@@ -4483,7 +4574,11 @@
     parsed.getElementById('guide').innerHTML = '';
     parsed.getElementById('guide').setAttribute('hidden', '');
     parsed.querySelectorAll('#guide-lists').forEach(e => e.remove());
-    parsed.querySelectorAll('link[rel="preload"][href^="icons-"]').forEach(e => e.remove());
+    parsed
+      .querySelectorAll(
+        'link[rel="preload"][href^="icons-"], link[rel="manifest"], link[rel="apple-touch-icon"]',
+      )
+      .forEach(e => e.remove());
     parsed.getElementById('welcome').removeAttribute('hidden');
     parsed.getElementById('workspace').setAttribute('hidden', '');
     parsed.getElementById('editor-panel').innerHTML = '';
@@ -4550,6 +4645,19 @@
       document.title = editorTitle;
     },
     openSave: () => $('save-file').click(),
+    bundled: () => bundled,
+    latestVersion: () => LATEST_VERSION,
+    // Game data read from the user's own ROM (or a bundled build it matched).
+    useCatalog: (next, opts) => (save && !guard() ? false : setCatalog(next, opts)),
+    openBytes: (bytes, name) => {
+      location.hash = '#/';
+      load(new File([bytes], name, { type: 'application/octet-stream' }));
+    },
+    currentBytes: () => {
+      if (!save) throw new Error('Open a save first.');
+      if (save.damaged.length) throw new Error('This save has checksum errors.');
+      return save.export();
+    },
     trainer: () =>
       save
         ? {
@@ -4566,6 +4674,23 @@
       const out = [];
       for (let i = 0; i < 26; i++) for (const m of save.box(i)) if (m.species) out.push(monSet(m));
       return out;
+    },
+    // Replaces moves of several Pokémon in one undoable edit: [{ ref, moves }].
+    teachMoves(changes, label = 'Teach moves') {
+      if (!save) throw new Error('Open a save first.');
+      if (save.damaged.length)
+        throw new Error('This save has checksum errors; editing is disabled.');
+      apply(() => {
+        save.transact(label, () => {
+          for (const c of changes) {
+            const m = [...c.moves, 0, 0, 0, 0].slice(0, 4);
+            const patch = { move1: m[0], move2: m[1], move3: m[2], move4: m[3] };
+            if (c.ref.kind === 'party')
+              patch.pp = m.map(id => (id ? catalog.moves[id]?.pp || 0 : 0));
+            save.editMon(c.ref, patch);
+          }
+        });
+      }, `${label}: moves updated.`);
     },
     // Puts a team into the save as one undoable edit: empty party slots first, then the PC.
     sendTeam(sets, { party = true } = {}) {
@@ -4605,6 +4730,49 @@
       }, `${sets.length} Pokémon added from the team builder.`);
       return placed;
     },
+  };
+  // ---- Installed app: offline, files shared to it, file opening ---------------------------------
+  if (
+    'serviceWorker' in navigator &&
+    /^https?:$/.test(location.protocol) &&
+    !/^(localhost|127\.)/.test(location.hostname)
+  )
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  (async () => {
+    const shared = new URLSearchParams(location.search).get('shared');
+    if (!shared) return;
+    history.replaceState(null, '', location.pathname + location.hash);
+    if (shared !== '1') return notify('That file was not a 128 KB Elite Redux save.', true);
+    try {
+      const cache = await caches.open('studio-shared');
+      const req = new URL('shared-save', location.href).href;
+      const res = await cache.match(req);
+      if (!res) return;
+      const name = decodeURIComponent(res.headers.get('x-file-name') || 'Shared.sav');
+      const blob = await res.blob();
+      await cache.delete(req);
+      load(new File([blob], name, { type: 'application/octet-stream' }));
+    } catch {
+      notify('The shared save could not be opened. Choose it with “choose a file” instead.', true);
+    }
+  })();
+  if ('launchQueue' in window)
+    window.launchQueue.setConsumer(async params => {
+      const handle = params.files?.[0];
+      if (handle) load(await handle.getFile());
+    });
+  let installPrompt = null;
+  window.addEventListener('beforeinstallprompt', e => {
+    e.preventDefault();
+    installPrompt = e;
+    $('install-app').hidden = false;
+  });
+  $('install-app').onclick = async () => {
+    if (!installPrompt) return;
+    installPrompt.prompt();
+    await installPrompt.userChoice.catch(() => null);
+    installPrompt = null;
+    $('install-app').hidden = true;
   };
   window.addEventListener('beforeunload', e => {
     if (dirty || save?.changedBytes()) {

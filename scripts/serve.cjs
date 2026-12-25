@@ -24,10 +24,15 @@ http
         res.end('Not found');
         return;
       }
-      res.setHeader(
-        'Content-Type',
-        file.endsWith('.html') ? 'text/html; charset=utf-8' : 'application/octet-stream',
-      );
+      const types = {
+        '.html': 'text/html; charset=utf-8',
+        '.js': 'text/javascript; charset=utf-8',
+        '.json': 'application/json',
+        '.webmanifest': 'application/manifest+json',
+        '.png': 'image/png',
+        '.xml': 'application/xml',
+      };
+      res.setHeader('Content-Type', types[path.extname(file)] || 'application/octet-stream');
       res.setHeader('Cache-Control', 'no-store');
       res.end(data);
     });

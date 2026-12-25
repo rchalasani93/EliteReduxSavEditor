@@ -162,22 +162,20 @@
     return cleanTeam({
       name: typeof c.n === 'string' ? c.n : 'Shared team',
       format: c.f === 'doubles' ? 'doubles' : 'singles',
-      sets: c.s
-        .slice(0, 6)
-        .map(a =>
-          Array.isArray(a)
-            ? {
-                species: a[0],
-                level: a[1],
-                abilitySlot: a[2],
-                item: a[3],
-                nature: a[4],
-                evs: a[5],
-                speedDown: !!a[6],
-                moves: a[7],
-              }
-            : null,
-        ),
+      sets: c.s.slice(0, 6).map(a =>
+        Array.isArray(a)
+          ? {
+              species: a[0],
+              level: a[1],
+              abilitySlot: a[2],
+              item: a[3],
+              nature: a[4],
+              evs: a[5],
+              speedDown: !!a[6],
+              moves: a[7],
+            }
+          : null,
+      ),
     });
   }
   function cleanTeam(t) {
@@ -597,6 +595,7 @@
     }
   }
   G.register('team', { title: () => 'Team builder', render: teamRender, bind: teamBind });
+  G.teamSets = () => team().sets;
 
   // ---- Damage calculator --------------------------------------------------------------------
   const calc = {

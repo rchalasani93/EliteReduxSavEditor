@@ -22,9 +22,66 @@
 // The ROM is only read. Nothing from it is written except the extracted data, and ROM files
 // are ignored by git (*.gba), so a ROM never ends up in the repository or on the site.
 'use strict';
-const fs = require('node:fs');
-const path = require('node:path');
-const core = require('../src/core.js');
+// Runs under Node (the command line and tests) and in the browser, where the editor loads it into
+// a Worker to read a ROM the user opens. In the browser it uses ERCore and the Bytes class below.
+const inNode = typeof module === 'object' && !!module.exports && typeof require === 'function';
+const core = inNode ? require('../src/core.js') : globalThis.ERCore;
+
+// The few Buffer methods the extractor needs, for browsers (Node uses its own Buffer).
+class Bytes extends Uint8Array {
+  static from(list) {
+    return new Bytes(list);
+  }
+  static alloc(n) {
+    return new Bytes(n);
+  }
+  static concat(list) {
+    const out = new Bytes(list.reduce((n, b) => n + b.length, 0));
+    let at = 0;
+    for (const b of list) {
+      out.set(b, at);
+      at += b.length;
+    }
+    return out;
+  }
+  readUInt16LE(o = 0) {
+    if (o < 0 || o + 2 > this.length) throw new RangeError('Read outside the ROM.');
+    return this[o] | (this[o + 1] << 8);
+  }
+  readUInt32LE(o = 0) {
+    if (o < 0 || o + 4 > this.length) throw new RangeError('Read outside the ROM.');
+    return (this[o] | (this[o + 1] << 8) | (this[o + 2] << 16)) + this[o + 3] * 0x1000000;
+  }
+  writeUInt16LE(v, o = 0) {
+    this[o] = v & 0xff;
+    this[o + 1] = (v >>> 8) & 0xff;
+    return o + 2;
+  }
+  // A byte or a byte sequence, like Buffer.indexOf.
+  indexOf(needle, from = 0) {
+    if (typeof needle === 'number') return super.indexOf(needle, from);
+    const n = needle.length;
+    if (!n) return from;
+    const first = needle[0];
+    for (
+      let i = super.indexOf(first, from);
+      i !== -1 && i + n <= this.length;
+      i = super.indexOf(first, i + 1)
+    ) {
+      let k = 1;
+      while (k < n && this[i + k] === needle[k]) k++;
+      if (k === n) return i;
+    }
+    return -1;
+  }
+  toString(encoding) {
+    if (encoding !== 'latin1') return super.toString();
+    let s = '';
+    for (const b of this) s += String.fromCharCode(b);
+    return s;
+  }
+}
+const B = typeof Buffer !== 'undefined' ? Buffer : Bytes;
 
 const ROM_MAX = 32 * 1024 * 1024;
 const GBA = 0x08000000;
@@ -60,7 +117,7 @@ function encodeText(text) {
     const c = EXTRA_CHARS[b] ?? core.decode([b]);
     if (c && c !== '�' && !inverse.has(c)) inverse.set(c, b);
   }
-  return Buffer.from(
+  return B.from(
     [...text].map(c => {
       if (!inverse.has(c)) throw new Error(`Cannot encode “${c}” as game text.`);
       return inverse.get(c);
@@ -70,7 +127,18 @@ function encodeText(text) {
 
 // ---- ROM access ----------------------------------------------------------------------------------
 function readRom(file) {
-  const rom = fs.readFileSync(file);
+  return checkRom(require('node:fs').readFileSync(file));
+}
+// A ROM from bytes the browser read: same checks, wrapped for the extractor.
+function fromBytes(bytes) {
+  const view = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  return checkRom(
+    typeof Buffer !== 'undefined'
+      ? Buffer.from(view.buffer, view.byteOffset, view.length)
+      : new Bytes(view.buffer, view.byteOffset, view.length),
+  );
+}
+function checkRom(rom) {
   if (rom.length < 1024 * 1024 || rom.length > ROM_MAX)
     throw new Error('Expected a GBA ROM between 1 MB and 32 MB.');
   if (rom.subarray(0xac, 0xb0).toString('latin1') !== 'BPEE')
@@ -156,12 +224,20 @@ function locate(r, prev) {
     return p === null ? null : text(p, 40);
   };
   const t = {};
+  // Tables are found from known records. A new build can rebalance any one of them, so each search
+  // starts from several anchors spread across the table and keeps every candidate they give.
+  const anchors = (list, n) => sample(list, n).slice(0, n);
+  const uniq = list => [...new Set(list)];
 
   // Species names: a pointer per species ID to a packed name. Found from the first species' name.
   {
-    const first = species[0];
-    const hits = findAll(Buffer.concat([encodeText(first.name), Buffer.from([0xff])]));
-    const tables = hits.flatMap(h => pointersTo(h).map(p => p - first.id * 4));
+    const tables = uniq(
+      anchors(species, 6).flatMap(a =>
+        findAll(B.concat([encodeText(a.name), B.from([0xff])])).flatMap(h =>
+          pointersTo(h).map(p => p - a.id * 4),
+        ),
+      ),
+    );
     const check = sample(species, 200);
     t.speciesNames = best(
       'species name',
@@ -177,9 +253,14 @@ function locate(r, prev) {
 
   // Species records: found from the first species' base stats and types.
   {
-    const s = species[0];
-    const stats = STAT_ORDER.map((_, i) => s.base[STAT_ORDER.indexOf(i)]);
-    const hits = findAll(Buffer.from([...stats, ...s.types.slice(0, 2)]));
+    const hits = uniq(
+      anchors(species, 12).flatMap(s => {
+        const stats = STAT_ORDER.map((_, i) => s.base[STAT_ORDER.indexOf(i)]);
+        return findAll(B.from([...stats, ...s.types.slice(0, 2)])).map(
+          h => h - s.id * SPECIES_SIZE,
+        );
+      }),
+    );
     const check = sample(species, 300);
     const score = table =>
       check.filter(sp =>
@@ -187,28 +268,26 @@ function locate(r, prev) {
           (romIndex, i) => u8(table + sp.id * SPECIES_SIZE + romIndex) === sp.base[i],
         ),
       ).length;
-    t.species = best(
-      'species',
-      hits.map(h => h - s.id * SPECIES_SIZE),
-      score,
-      check.length * 0.8,
-    ).value;
+    t.species = best('species', hits, score, check.length * 0.8).value;
   }
 
   // Pokédex numbers: one u16 per species, starting at species 1.
   {
     // Anchor on two neighbouring species whose numbers differ from their IDs, if any.
-    const anchor =
-      species.find(s => s.dex && s.dex !== s.id && prev.species[s.id + 1]?.dex) ||
-      species.find(s => s.dex && prev.species[s.id + 1]?.dex);
-    const b = Buffer.alloc(4);
-    b.writeUInt16LE(anchor.dex);
-    b.writeUInt16LE(prev.species[anchor.id + 1].dex, 2);
+    const pairs = species.filter(s => s.dex && prev.species[s.id + 1]?.dex);
+    const odd = pairs.filter(s => s.dex !== s.id);
     const check = sample(
       species.filter(s => s.dex),
       300,
     );
-    const candidates = findAll(b, 100000).map(h => h - (anchor.id - 1) * 2);
+    const candidates = uniq(
+      [...anchors(odd, 4), ...anchors(pairs, 2)].flatMap(anchor => {
+        const b = B.alloc(4);
+        b.writeUInt16LE(anchor.dex);
+        b.writeUInt16LE(prev.species[anchor.id + 1].dex, 2);
+        return findAll(b, 100000).map(h => h - (anchor.id - 1) * 2);
+      }),
+    );
     t.dex = best(
       'Pokédex number',
       candidates,
@@ -219,12 +298,16 @@ function locate(r, prev) {
 
   // Moves: 24-byte records located by their power values.
   {
-    const first = moves.slice(0, 12);
     const candidates = [];
-    for (let x = 0; x + MOVE_SIZE * 12 < rom.length; x++) {
-      if (rom[x] !== first[0].power) continue;
-      if (first.every((m, k) => rom[x + (m.id - first[0].id) * MOVE_SIZE] === m.power))
-        candidates.push(x - MOVE_POWER - first[0].id * MOVE_SIZE);
+    // Windows of 12 moves at three places in the list; most of a window must match.
+    for (const start of [0, Math.floor(moves.length / 3), Math.floor((2 * moves.length) / 3)]) {
+      const first = moves.slice(start, start + 12);
+      for (let x = 0; x + MOVE_SIZE * 12 < rom.length; x++) {
+        if (rom[x] !== first[0].power) continue;
+        const hit = first.filter(m => rom[x + (m.id - first[0].id) * MOVE_SIZE] === m.power).length;
+        if (hit >= 10) candidates.push(x - MOVE_POWER - first[0].id * MOVE_SIZE);
+      }
+      if (candidates.length) break;
     }
     const check = sample(moves, 300);
     t.moves = best(
@@ -244,7 +327,7 @@ function locate(r, prev) {
   {
     const m = moves[0],
       next = moves[1];
-    const hits = findAll(Buffer.concat([encodeText(m.name), Buffer.from([0xff])]));
+    const hits = findAll(B.concat([encodeText(m.name), B.from([0xff])]));
     const check = sample(moves, 200);
     t.moveNames = best(
       'move name',
@@ -282,7 +365,7 @@ function locate(r, prev) {
   {
     const list = Object.values(prev.abilities).filter(a => a.id > 0);
     const a = list[0];
-    const hits = findAll(Buffer.concat([encodeText(a.name), Buffer.from([0xff])]));
+    const hits = findAll(B.concat([encodeText(a.name), B.from([0xff])]));
     const check = sample(list, 200);
     const tables = hits.flatMap(h => pointersTo(h).map(p => p - a.id * ABILITY_SIZE));
     t.abilities = best(
@@ -301,7 +384,7 @@ function locate(r, prev) {
   {
     const list = Object.values(prev.items).filter(i => i.id > 0);
     const it = list[0];
-    const hits = findAll(Buffer.concat([encodeText(it.name), Buffer.from([0xff])]));
+    const hits = findAll(B.concat([encodeText(it.name), B.from([0xff])]));
     const check = sample(list, 200);
     const tables = hits.flatMap(h => pointersTo(h).map(p => p - it.id * ITEM_SIZE));
     t.items = best(
@@ -318,7 +401,7 @@ function locate(r, prev) {
 
   // Natures: a pointer per nature, found from the first nature's name.
   {
-    const hits = findAll(Buffer.concat([encodeText(prev.natures[0]), Buffer.from([0xff])]));
+    const hits = findAll(B.concat([encodeText(prev.natures[0]), B.from([0xff])]));
     const tables = hits.flatMap(h => pointersTo(h));
     t.natures = best(
       'nature name',
@@ -336,7 +419,7 @@ function locate(r, prev) {
   // The editor's learnsets list level-up moves first, in game order.
   {
     const s = species.find(sp => sp.learnset.length >= 4);
-    const b = Buffer.alloc(16);
+    const b = B.alloc(16);
     s.learnset.slice(0, 4).forEach((m, k) => b.writeUInt16LE(m, k * 4));
     const mask = [0, 1, 4, 5, 8, 9, 12, 13];
     const hits = [];
@@ -395,7 +478,7 @@ function locate(r, prev) {
     const order = Array.from({ length: list.length }, (_, k) => u16(list.at + k * 2));
     // Find the first species' bit field: the bits it sets must be (almost) all moves it learns.
     const s = species.find(sp => sp.learnset.length >= 10);
-    const wanted = Buffer.alloc(TEACHABLE_BYTES);
+    const wanted = B.alloc(TEACHABLE_BYTES);
     const learns = new Set(s.learnset);
     order.forEach((m, k) => learns.has(m) && (wanted[k >> 3] |= 1 << (k & 7)));
     const bits = x => {
@@ -806,9 +889,22 @@ function nextdexNames(data) {
   return { species, moves };
 }
 
-module.exports = { decodeText, encodeText, extract, nextdexNames, diffCatalog, compare, readRom };
+const api = {
+  decodeText,
+  encodeText,
+  extract,
+  nextdexNames,
+  diffCatalog,
+  compare,
+  readRom,
+  fromBytes,
+};
+if (inNode) module.exports = api;
+else globalThis.ERRom = api;
 
-if (require.main === module) {
+if (inNode && require.main === module) {
+  const fs = require('node:fs');
+  const path = require('node:path');
   const args = process.argv.slice(2);
   const option = name => {
     const i = args.indexOf(name);

@@ -134,3 +134,17 @@ test(
     assert.deepEqual(out.config, bundled.config);
   },
 );
+
+test('the browser extractor path reads plain bytes without Node buffers', () => {
+  const romFile = '/home/claude/rom/er-2.65.1.gba';
+  if (!fs.existsSync(romFile)) return;
+  const bytes = new Uint8Array(fs.readFileSync(romFile));
+  const loaded = rom.fromBytes(bytes);
+  assert.equal(loaded.length, bytes.length);
+  const { catalog: extracted } = rom.extract(
+    loaded,
+    core.applyCatalogPatch(catalog, patches['2.65.1']),
+    '2.65.1',
+  );
+  assert.ok(Object.keys(extracted.species).length > 1900);
+});

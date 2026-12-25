@@ -4212,3 +4212,225 @@ label.inline {
 .ev-grid input {
   width: 100%;
 }
+.check-list {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+  max-height: 50vh;
+  overflow: auto;
+}
+.check-list li {
+  display: grid;
+  grid-template-columns: 70px 1fr auto;
+  gap: 10px;
+  align-items: center;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font-size: 14px;
+}
+.check-list b {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+.check-error {
+  border-color: var(--red-line) !important;
+  background: var(--red-soft);
+}
+.check-error b {
+  color: var(--red);
+}
+.check-warning b {
+  color: var(--warn);
+}
+.check-note b {
+  color: var(--muted);
+}
+.hist-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.hist-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--panel);
+}
+.hist-row.picked {
+  border-color: var(--accent);
+}
+.hist-main small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 2px;
+}
+.hist-party {
+  display: flex;
+  gap: 2px;
+  margin-top: 4px;
+}
+.hist-party .mon-emblem,
+.hist-party .mon-emblem img {
+  width: 32px;
+  height: 32px;
+}
+.hist-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-end;
+}
+.button-like {
+  display: inline-flex;
+  align-items: center;
+  padding: 9px 13px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--panel2);
+  cursor: pointer;
+  font-size: 14px;
+}
+.button-like:focus-within {
+  outline: 2px solid var(--accent);
+}
+.diff-table td,
+.diff-table th {
+  font-size: 13px;
+}
+@media (max-width: 760px) {
+  .hist-row {
+    grid-template-columns: auto 1fr;
+  }
+  .hist-actions {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+}
+.prep-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 6px 24px;
+}
+.prep-summary p {
+  margin: 0;
+}
+.answer-list,
+.teach-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 6px;
+}
+.answer-list li,
+.teach-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 4px 10px 4px 4px;
+  background: var(--bg);
+  font-size: 14px;
+}
+.teach-list li {
+  align-items: flex-start;
+  padding: 8px 10px 8px 4px;
+}
+.teach-list li span {
+  flex: 1;
+}
+.answer-list small,
+.teach-list small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+.prep-wrap {
+  margin-top: 16px;
+}
+.prep-table {
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.prep-table th,
+.prep-table td {
+  border: 1px solid var(--line);
+  padding: 6px 8px;
+  vertical-align: top;
+}
+.prep-table thead th {
+  background: var(--panel2);
+  text-align: center;
+  min-width: 150px;
+}
+.prep-table th span,
+.prep-table th small {
+  display: block;
+}
+.prep-table th small {
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 11px;
+}
+.prep-table tbody th {
+  background: var(--panel);
+  text-align: left;
+  white-space: nowrap;
+}
+.prep-table .mon-emblem,
+.prep-table .mon-emblem img {
+  width: 36px;
+  height: 36px;
+  margin: 0 auto;
+}
+.prep-cell span {
+  display: block;
+  font-family: var(--font-mono);
+  font-weight: 600;
+}
+.prep-cell small {
+  font-family: var(--font);
+  font-weight: 400;
+  color: var(--muted);
+}
+.prep-cell .them {
+  color: var(--red);
+  margin-top: 4px;
+}
+.prep-cell .spd {
+  font: 11px var(--font);
+  color: var(--muted);
+  margin-top: 4px;
+}
+.prep-cell.win {
+  background: var(--green-soft);
+}
+.prep-cell.lose {
+  background: var(--red-soft);
+}
+
+/* Shorter header labels on phones, so the title keeps its room. */
+.narrow-only {
+  display: none;
+}
+@media (max-width: 480px) {
+  .wide-only {
+    display: none;
+  }
+  .narrow-only {
+    display: inline;
+  }
+}

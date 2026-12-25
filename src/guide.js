@@ -219,7 +219,7 @@
       ? app()?.editorTitle?.() || document.title
       : `${views[name].title(r) || 'Guide'} · Elite Redux · Redux Save Studio`;
   }
-  const MORE = ['more', 'types', 'natures', 'compare', 'community'];
+  const MORE = ['more', 'types', 'natures', 'compare', 'community', 'history', 'prep', 'rom'];
   function render() {
     if (!current || current.route === 'save') return;
     const v = views[current.route];
@@ -1001,6 +1001,21 @@
           'Compare Pokémon',
           'Two or three side by side: stats, abilities and matchups.',
         ],
+        [
+          '#/prep',
+          'Boss prep',
+          'Your party against any trainer: who is faster, who KOs whom, and the best lead.',
+        ],
+        [
+          '#/history',
+          'Save history',
+          'Every save you opened or exported here: compare two and go back to an earlier one.',
+        ],
+        [
+          '#/rom',
+          'Load your ROM',
+          'Read the game data from your own ROM, so any Elite Redux build works.',
+        ],
         ['#/community', 'Community', 'Ratings, comments and shared teams from other players.'],
       ];
       return page(
@@ -1158,6 +1173,7 @@
     route,
     render,
     go,
+    current: () => current,
     data: () => data,
     dataReady,
     guideText,
