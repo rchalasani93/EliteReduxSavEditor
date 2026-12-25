@@ -1085,8 +1085,7 @@ dialog p {
 }
 @media (max-width: 760px) {
   .topbar {
-    padding: 0 5vw;
-    height: 76px;
+    padding: 10px 4vw;
   }
   .privacy {
     display: none;
@@ -4123,10 +4122,44 @@ label.inline {
     flex-wrap: wrap;
     gap: 10px;
   }
+  .topbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px;
+  }
+  .brand {
+    min-width: 0;
+    font-size: 17px;
+  }
+  .brand-text {
+    min-width: 0;
+  }
+  .brand-text small {
+    letter-spacing: 1px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .top-actions {
+    gap: 6px;
+    grid-row: 1;
+    grid-column: 2;
+  }
+  .top-actions .quiet {
+    padding: 8px 10px;
+    min-height: 40px;
+  }
   .global-search {
-    order: 3;
-    flex-basis: 100%;
+    grid-row: 2;
+    grid-column: 1 / -1;
     max-width: none;
+  }
+  .global-search kbd {
+    display: none;
+  }
+  .site-nav {
+    padding: 0 2vw;
   }
   .privacy {
     display: none !important;
