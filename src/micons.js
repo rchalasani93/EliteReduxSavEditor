@@ -107,6 +107,7 @@
   function pick(el) {
     const named = el.dataset.icon;
     if (named) return named === 'none' ? null : named;
+    if (el.closest('[data-no-icons]')) return null;
     if (el.matches('a[data-nav]')) return NAV[el.dataset.nav] || null;
     if (el.dataset.tab && el.closest('nav.tabs')) return TABS[el.dataset.tab] || null;
     // Segmented controls, tabs and table sort headers stay plain.

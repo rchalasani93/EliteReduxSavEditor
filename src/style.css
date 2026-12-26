@@ -4847,7 +4847,7 @@ summary:has(> h2 > .chev)::-webkit-details-marker {
   -webkit-touch-callout: none;
   font-weight: 700;
 }
-.pad button.down {
+.pad button.pressed {
   background: var(--accent-soft, var(--hover));
   border-color: var(--accent);
 }
@@ -4978,4 +4978,40 @@ summary:has(> h2 > .chev)::-webkit-details-marker {
 .table-wrap:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+/* Play page on touch screens: no double-tap zoom, and page-filling full screen for iPhone. */
+.play-page,
+.play-page button {
+  touch-action: manipulation;
+}
+.play-page #stage:fullscreen {
+  background: var(--bg);
+  padding: 12px;
+  overflow: auto;
+  align-content: start;
+}
+.play-page #stage:fullscreen .screen-wrap {
+  max-height: 62vh;
+}
+body.play-full {
+  overflow: hidden;
+}
+body.play-full #stage {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: var(--bg);
+  padding: max(8px, env(safe-area-inset-top)) 10px max(10px, env(safe-area-inset-bottom));
+  overflow-y: auto;
+  align-content: start;
+  gap: 10px;
+}
+body.play-full .screen-wrap {
+  border-radius: 0;
+  max-height: 58vh;
+}
+body.play-full .keys,
+body.play-full .play-bar button:not(#full-button):not(#pause-button) {
+  display: none;
 }

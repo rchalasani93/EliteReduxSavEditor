@@ -206,18 +206,35 @@ $('mute-button').addEventListener('click', () => {
   M.setVolume(muted ? 0 : 100);
   label('mute-button', muted ? 'Sound off' : 'Sound on', muted ? 'volume_off' : 'volume_up', muted);
 });
-$('full-button').addEventListener('click', () => {
-  const el = $('screen-wrap');
-  if (document.fullscreenElement) document.exitFullscreen();
-  else el.requestFullscreen?.().catch(() => status('Full screen isn’t available here.', true));
-});
-document.addEventListener('fullscreenchange', () =>
+// Real full screen where the browser allows it for any element (Android, desktop). iPhone
+// Safari only allows it for video, so there the game and pad fill the page instead.
+const stage = $('stage');
+const fullLabel = on =>
   label(
     'full-button',
-    document.fullscreenElement ? 'Exit full screen' : 'Full screen',
-    document.fullscreenElement ? 'fullscreen_exit' : 'fullscreen',
-  ),
-);
+    on ? 'Exit full screen' : 'Full screen',
+    on ? 'fullscreen_exit' : 'fullscreen',
+  );
+function pageFull(on) {
+  document.body.classList.toggle('play-full', on);
+  fullLabel(on);
+  if (on) window.scrollTo(0, 0);
+}
+$('full-button').addEventListener('click', async () => {
+  if (document.fullscreenElement) return document.exitFullscreen();
+  if (document.body.classList.contains('play-full')) return pageFull(false);
+  if (stage.requestFullscreen && document.fullscreenEnabled) {
+    try {
+      await stage.requestFullscreen({ navigationUI: 'hide' });
+      return;
+    } catch {}
+  }
+  pageFull(true);
+});
+document.addEventListener('fullscreenchange', () => fullLabel(!!document.fullscreenElement));
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && document.body.classList.contains('play-full')) pageFull(false);
+});
 $('restart-button').addEventListener('click', () => {
   if (!M || !confirm('Restart the game? Anything since your last in-game save is lost.')) return;
   M.quickReload();
@@ -229,11 +246,11 @@ document.querySelectorAll('#pad [data-key]').forEach(b => {
   const down = e => {
     e.preventDefault();
     b.setPointerCapture?.(e.pointerId);
-    b.classList.add('down');
+    b.classList.add('pressed');
     M?.buttonPress(key);
   };
   const up = () => {
-    b.classList.remove('down');
+    b.classList.remove('pressed');
     M?.buttonUnpress(key);
   };
   b.addEventListener('pointerdown', down);
@@ -241,6 +258,26 @@ document.querySelectorAll('#pad [data-key]').forEach(b => {
   b.addEventListener('pointercancel', up);
   b.addEventListener('lostpointercapture', up);
   b.addEventListener('contextmenu', e => e.preventDefault());
+  // iOS zooms on a quick double tap and ignores touch-action for it; cancelling touchend stops it.
+  b.addEventListener('touchend', e => e.preventDefault(), { passive: false });
+});
+// A second tap on the same spot within 350 ms is a double tap: stop it zooming the page.
+let lastTouch = 0,
+  lastTarget = null;
+document.addEventListener(
+  'touchend',
+  e => {
+    const now = Date.now();
+    const target = e.target.closest?.('button, canvas, #stage');
+    if (target && target === lastTarget && now - lastTouch < 350 && e.target.closest('#stage'))
+      e.preventDefault();
+    lastTouch = now;
+    lastTarget = target;
+  },
+  { passive: false },
+);
+document.addEventListener('gesturestart', e => {
+  if (e.target.closest?.('#stage')) e.preventDefault();
 });
 
 // ---- Bringing the save back --------------------------------------------------------------
