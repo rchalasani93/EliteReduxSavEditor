@@ -680,6 +680,7 @@
           closeDialog(dialog);
           resetSearch();
           tab = 'randomizer';
+          subtabState.randomizer = 'find';
           render();
           if (!touchLayout()) $('target-' + field).focus();
           $('search-button').scrollIntoView({ block: 'center' });
@@ -882,6 +883,167 @@
       fail(e);
     }
   }
+  // ---- Sub-tabs: each editor tab shows one of its sections at a time -----------------------
+  // Selectors are relative to the editor panel. Anything not listed (the page heading, the
+  // Pokémon's name and actions, the Apply bar) stays visible on every sub-tab. Fields in hidden
+  // sections are still part of their form, so Apply still commits the whole Pokémon.
+  const SUBTABS = {
+    pokemon: [
+      ['abilities', 'Abilities', ['#pokemon-abilities']],
+      ['details', 'Details', ['#identity-panel']],
+      ['condition', 'Condition', ['#condition-panel']],
+      ['stats', 'Stats & EVs', ['#stats-panel']],
+      ['moves', 'Moves', ['#moves-panel']],
+      ['more', 'More details', ['#more-details']],
+    ],
+    randomizer: [
+      ['abilities', 'Current abilities', ['#lab-abilities']],
+      ['find', 'Find a combination', [':scope > p.notice', '#search-panel', '#search-results']],
+      ['preview', 'PID & form preview', ['#preview-panel']],
+    ],
+    trainer: [
+      ['card', 'Trainer card', ['#trainer-form']],
+      ['money', 'Money & points', ['#money-form']],
+      ['boxes', 'PC boxes', ['#boxes-form']],
+      ['bag', 'Bag', ['#bag-panel']],
+    ],
+    progress: [
+      ['dex', 'Pokédex', ['#dex-panel']],
+      ['stats', 'Game stats', ['#stats-form']],
+      ['nuzlocke', 'Nuzlocke', ['#nuzlocke-form']],
+      ['clock', 'Clock', ['#clock-form']],
+      ['roaming', 'Roaming', ['#roaming-panel']],
+    ],
+    story: [
+      ['gyms', 'Badges & gyms', ['#league-panel']],
+      ['league', 'Elite Four & Champion', ['#elite-panel']],
+      ['flags', 'Story flags', ['#story-panel', ':scope > p.field-help']],
+    ],
+    settings: [
+      // The form itself is listed with each of its groups, so it hides only on Game data.
+      [
+        'difficulty',
+        'Difficulty',
+        ['#settings-form', '#settings-form .panel-heading + .field-grid'],
+      ],
+      ['randomizers', 'Randomizers', ['#settings-form', settingsPart('RANDOMIZERS')]],
+      ['play', 'Play options', ['#settings-form', settingsPart('PLAY OPTIONS')]],
+      ['interface', 'Interface & battle', ['#settings-form', settingsPart('INTERFACE & BATTLE')]],
+      ['data', 'Game data', ['#data-profile-panel']],
+    ],
+    review: [
+      ['changes', 'Changes', ['#changes-panel']],
+      ['export', 'Export', ['#export-panel']],
+      ['checks', 'Section checks', ['#integrity-panel']],
+    ],
+  };
+  // A settings group is its heading plus everything after it, up to the next heading or the
+  // form's footer.
+  function settingsPart(title) {
+    return panel => {
+      const h = [...panel.querySelectorAll('#settings-form h3.settings-section')].find(
+        x => x.textContent.trim() === title,
+      );
+      const els = [];
+      for (
+        let el = h;
+        el && !(el !== h && el.matches('h3, .form-footer'));
+        el = el.nextElementSibling
+      )
+        els.push(el);
+      return els;
+    };
+  }
+  const subtabState = {};
+  let subtabReveal = null;
+  // A field that fails the browser's checks may sit on a hidden sub-tab: open that sub-tab first,
+  // so the browser can point at the field instead of silently refusing to apply.
+  $('editor-panel')?.addEventListener('invalid', e => subtabReveal?.(e.target), true);
+  function applySubtabs(name) {
+    const panel = $('editor-panel'),
+      defs = SUBTABS[name];
+    if (!panel || !defs) return;
+    const groups = defs
+      .map(([key, label, sels]) => ({
+        key,
+        label,
+        els: sels.flatMap(sel =>
+          typeof sel === 'function' ? sel(panel) : [...panel.querySelectorAll(sel)],
+        ),
+      }))
+      .filter(g => g.els.length);
+    if (groups.length < 2) return;
+    const current = groups.some(g => g.key === subtabState[name])
+      ? subtabState[name]
+      : groups[0].key;
+    const nav = document.createElement('div');
+    nav.className = 'subtabs';
+    nav.setAttribute('role', 'tablist');
+    nav.setAttribute('aria-label', 'Sections');
+    nav.innerHTML = groups
+      .map(
+        g =>
+          `<button type="button" role="tab" id="subtab-${name}-${g.key}" data-subtab="${g.key}" data-icon="none" aria-selected="${g.key === current}" tabindex="${g.key === current ? 0 : -1}">${html(g.label)}</button>`,
+      )
+      .join('');
+    // The sub-tabs go just above the first section, after any heading or notice before it.
+    const first = groups
+      .flatMap(g => g.els)
+      .map(el => [...panel.children].find(c => c === el || c.contains(el)))
+      .filter(Boolean)
+      .sort((a, b) =>
+        a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1,
+      )[0];
+    panel.insertBefore(nav, first || panel.firstChild);
+    const show = key => {
+      subtabState[name] = key;
+      const visible = new Set(groups.find(g => g.key === key).els);
+      for (const g of groups)
+        for (const el of g.els) {
+          el.hidden = !visible.has(el);
+          if (visible.has(el) && el.tagName === 'DETAILS') el.open = true;
+        }
+      nav.querySelectorAll('[data-subtab]').forEach(b => {
+        const on = b.dataset.subtab === key;
+        b.setAttribute('aria-selected', on);
+        b.tabIndex = on ? 0 : -1;
+      });
+    };
+    subtabReveal = el => {
+      // Containers listed in several groups (the settings form) don't decide the group.
+      const counts = new Map();
+      for (const x of groups) for (const s of x.els) counts.set(s, (counts.get(s) || 0) + 1);
+      const g = groups.find(x =>
+        x.els.some(s => counts.get(s) === 1 && (s === el || s.contains(el))),
+      );
+      if (g && g.key !== subtabState[name]) show(g.key);
+    };
+    nav.addEventListener('click', e => {
+      const b = e.target.closest('[data-subtab]');
+      if (!b) return;
+      show(b.dataset.subtab);
+      if (nav.getBoundingClientRect().top < 0) nav.scrollIntoView({ block: 'start' });
+    });
+    nav.addEventListener('keydown', e => {
+      const keys = groups.map(g => g.key),
+        i = keys.indexOf(subtabState[name]),
+        next =
+          e.key === 'ArrowRight'
+            ? keys[(i + 1) % keys.length]
+            : e.key === 'ArrowLeft'
+              ? keys[(i - 1 + keys.length) % keys.length]
+              : e.key === 'Home'
+                ? keys[0]
+                : e.key === 'End'
+                  ? keys[keys.length - 1]
+                  : null;
+      if (!next) return;
+      e.preventDefault();
+      show(next);
+      nav.querySelector(`[data-subtab="${next}"]`).focus();
+    });
+    show(current);
+  }
   function render() {
     document
       .querySelectorAll('[data-tab]')
@@ -896,18 +1058,22 @@
     if (tab === 'settings') {
       renderSettings();
       bindCatalogPickers();
+      applySubtabs('settings');
       return;
     }
     if (tab === 'review') {
       renderReview();
+      applySubtabs('review');
       return;
     }
     if (tab === 'trainer') {
       renderTrainer();
+      applySubtabs('trainer');
       return;
     }
     if (tab === 'progress') {
       renderProgress();
+      applySubtabs('progress');
       return;
     }
     if (tab === 'finder') {
@@ -916,6 +1082,7 @@
     }
     if (tab === 'story') {
       renderStory();
+      applySubtabs('story');
       return;
     }
     const m = mon();
@@ -934,6 +1101,7 @@
     if (tab === 'randomizer') renderRandomizer(m);
     else renderPokemon(m);
     bindCatalogPickers();
+    applySubtabs(tab);
   }
   // ---- Species finder: every species that can roll a set of abilities ------------------------
   const finder = {
@@ -1584,16 +1752,6 @@
     const text = [move.longDescription, move.description].filter(Boolean);
     return `<dl class="move-facts">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>${flags}${text.map(t => `<p class="move-text">${html(t)}</p>`).join('')}${move.accuracy === undefined ? '<p class="field-help">Accuracy, priority and target are not in this game data profile.</p>' : ''}`;
   }
-  function bindJumpLinks() {
-    document.querySelectorAll('[data-jump]').forEach(
-      b =>
-        (b.onclick = () => {
-          const target = $(b.dataset.jump);
-          if (target.tagName === 'DETAILS') target.open = true;
-          target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }),
-    );
-  }
   function heldItemText(id) {
     const item = catalog.items[id];
     if (!id || !item) return 'Not holding an item.';
@@ -1603,7 +1761,7 @@
     const s = catalog.species[m.species],
       stats = ERCore.calcStats(m, s, options(), options().difficulty === 3 && save.flag(2893));
     $('editor-panel').innerHTML =
-      `${heading(m)}${monActions()}<nav class="jump-links" aria-label="Jump to a section"><button type="button" data-jump="pokemon-abilities">Abilities</button><button type="button" data-jump="identity-panel">Details</button><button type="button" data-jump="stats-panel">Stats & EVs</button><button type="button" data-jump="moves-panel">Moves</button><button type="button" data-jump="more-details">More details</button></nav><div class="ability-overview" id="pokemon-abilities">${abilityCards(m)}</div><form id="pokemon-form"><fieldset ${save.damaged.length ? 'disabled' : ''} style="border:0;padding:0;margin:0">
+      `${heading(m)}${monActions()}<div class="ability-overview" id="pokemon-abilities">${abilityCards(m)}</div><form id="pokemon-form"><fieldset ${save.damaged.length ? 'disabled' : ''} style="border:0;padding:0;margin:0">
     <section class="panel" id="identity-panel"><div class="panel-heading"><h2>IDENTITY & DETAILS</h2><span>PID ${m.pid.toString(16).toUpperCase().padStart(8, '0')}</span></div><div class="field-grid">
     ${catalogField('Species', 'species', 'species', m.species)}<label class="field"><span>Nickname · up to 12 characters</span><input name="nickname" value="${html(m.nickname)}" maxlength="12" required></label>${numberField(`Level · current cap ${save.cap()}`, 'level', m.level, 1, 100)}
     ${selectField('Shininess', 'shiny', m.shiny, SHININESS)}${selectField(
@@ -1637,7 +1795,6 @@
     bindMonActions(m);
     const form = $('pokemon-form');
     bindDirty(form);
-    bindJumpLinks();
     $('more-details').addEventListener('toggle', e => (moreDetailsOpen = e.target.open));
     const evUpdate = () => {
       $('ev-total').textContent =
@@ -1800,7 +1957,7 @@
   }
   function conditionPanel(m) {
     const key = statusKey(m.status);
-    return `<section class="panel"><div class="panel-heading"><h2>CONDITION</h2><span>Party only</span></div><div class="field-grid">${numberField(`Current HP · max ${m.stats[0]}`, 'hp', m.hp, 0, m.stats[0])}<label class="field"><span>Status condition</span><select name="status">${key === 'keep' ? `<option value="keep" selected>Other (0x${m.status.toString(16)})</option>` : ''}${STATUS_CHOICES.map(([k, l]) => `<option value="${k}"${k === key ? ' selected' : ''}>${l}</option>`).join('')}</select></label></div><p class="field-help">A Pokémon at 0 HP is fainted. Level, species, nature or EV changes rescale HP automatically.</p></section>`;
+    return `<section class="panel" id="condition-panel"><div class="panel-heading"><h2>CONDITION</h2><span>Party only</span></div><div class="field-grid">${numberField(`Current HP · max ${m.stats[0]}`, 'hp', m.hp, 0, m.stats[0])}<label class="field"><span>Status condition</span><select name="status">${key === 'keep' ? `<option value="keep" selected>Other (0x${m.status.toString(16)})</option>` : ''}${STATUS_CHOICES.map(([k, l]) => `<option value="${k}"${k === key ? ' selected' : ''}>${l}</option>`).join('')}</select></label></div><p class="field-help">A Pokémon at 0 HP is fainted. Level, species, nature or EV changes rescale HP automatically.</p></section>`;
   }
   function wholeNumber(value, label, min, max) {
     const n = Number(value);
@@ -3010,7 +3167,7 @@
       .join(
         '',
       )}</div><div class="actions-inline" style="margin-top:14px"><button type="button" id="all-badges" ${badges === 8 || off ? 'disabled' : ''}>Give all 8 badges</button></div></section>
-    <section class="panel"><div class="panel-heading"><h2>ELITE FOUR & CHAMPION</h2><span>${cleared ? 'Champion · game cleared' : 'Not cleared yet'}</span></div><p class="field-help" style="margin-top:0">${cleared ? 'This save has entered the Hall of Fame, so the post-game is open.' : 'Becoming Champion sets what the game sets after the Hall of Fame: the game-clear flag the post-game checks for, Champion status, the post-game story (the S.S. Tidal, Steven’s house, Cynthia and more), the Hall of Fame count on your trainer card and a fully healed party. The Elite Four reset for rematches, as in the game.'}</p><div class="actions-inline"><button type="button" class="primary" id="become-champion" ${cleared || off ? 'disabled' : ''}>${cleared ? 'Already Champion' : 'Become Champion…'}</button></div></section>
+    <section class="panel" id="elite-panel"><div class="panel-heading"><h2>ELITE FOUR & CHAMPION</h2><span>${cleared ? 'Champion · game cleared' : 'Not cleared yet'}</span></div><p class="field-help" style="margin-top:0">${cleared ? 'This save has entered the Hall of Fame, so the post-game is open.' : 'Becoming Champion sets what the game sets after the Hall of Fame: the game-clear flag the post-game checks for, Champion status, the post-game story (the S.S. Tidal, Steven’s house, Cynthia and more), the Hall of Fame count on your trainer card and a fully healed party. The Elite Four reset for rematches, as in the game.'}</p><div class="actions-inline"><button type="button" class="primary" id="become-champion" ${cleared || off ? 'disabled' : ''}>${cleared ? 'Already Champion' : 'Become Champion…'}</button></div></section>
     ${(() => {
       const on = Object.entries(story.flags).filter(
         ([n, id]) => isMode(n) && !/^FLAG_DAILY_/.test(n) && save.flag(id),
@@ -3068,6 +3225,7 @@
     $('review-modes')?.addEventListener('click', () => {
       Object.assign(storyFilter, { kind: 'flags', group: 'modes', show: 'set', text: '' });
       storyOpen = true;
+      subtabState.story = 'flags';
       render();
       $('story-panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
@@ -3290,7 +3448,7 @@
       )}</div><div class="form-footer"><p>Hall of Fame records and link-battle results are left untouched.</p><div class="actions-inline"><button type="button" data-discard>Discard</button><button type="submit" class="primary">Apply stats</button></div></div></section></fieldset></form>
     <form id="nuzlocke-form"><fieldset ${off} class="plain"><section class="panel"><div class="panel-heading"><h2>NUZLOCKE TRACKING</h2><span>${nuz.routes} route encounter${nuz.routes === 1 ? '' : 's'} recorded · ${nuz.locations} caught-location flag${nuz.locations === 1 ? '' : 's'}</span></div><div class="settings-grid"><label class="switch-field">First-encounter capture rule<input name="captureRule" type="checkbox" ${nuz.captureRule ? 'checked' : ''}></label></div><div class="checkrow"><label><input name="clearRoutes" type="checkbox"> Forget which routes already had an encounter</label><label><input name="clearLocations" type="checkbox"> Forget where Pokémon were caught</label></div><div class="form-footer"><p>Clearing makes every route count as fresh again. Nothing else in the run changes.</p><div class="actions-inline"><button type="button" data-discard>Discard</button><button type="submit" class="primary">Apply nuzlocke changes</button></div></div></section></fieldset></form>
     <form id="clock-form"><fieldset ${off} class="plain"><section class="panel"><div class="panel-heading"><h2>IN-GAME CLOCK</h2><span>Offset from your emulator clock: ${clock.days} days ${String(clock.hours).padStart(2, '0')}:${String(clock.minutes).padStart(2, '0')}</span></div><div class="field-grid">${numberField('Move clock by hours', 'shiftHours', 0, -8760, 8760)}${numberField('and minutes', 'shiftMinutes', 0, -59, 59)}<span></span></div><div class="form-footer"><p>Use positive values to move time forward (for example to reach night) and negative values to go back. Time-based events and berry growth follow the new time.</p><div class="actions-inline"><button type="button" data-discard>Discard</button><button type="submit" class="primary">Shift clock</button></div></div></section></fieldset></form>
-    <section class="panel"><div class="panel-heading"><h2>ROAMING POKÉMON</h2><span>View only</span></div><p class="field-help" style="margin-top:0">${roamerSpecies ? `${html(roamerSpecies.name)} · ${roamer.active ? `roaming at level ${roamer.level} with ${roamer.hp} HP` : 'not roaming yet'}` : 'No roaming Pokémon recorded.'}</p><p class="field-help">Roamer editing is left out on purpose: its location is kept only while the game runs, so changing it from a save could make it unreachable.</p></section>`;
+    <section class="panel" id="roaming-panel"><div class="panel-heading"><h2>ROAMING POKÉMON</h2><span>View only</span></div><p class="field-help" style="margin-top:0">${roamerSpecies ? `${html(roamerSpecies.name)} · ${roamer.active ? `roaming at level ${roamer.level} with ${roamer.hp} HP` : 'not roaming yet'}` : 'No roaming Pokémon recorded.'}</p><p class="field-help">Roamer editing is left out on purpose: its location is kept only while the game runs, so changing it from a save could make it unreachable.</p></section>`;
     // Pokédex list
     const entries = dexEntries(),
       stateOf = n =>
@@ -3514,8 +3672,8 @@
     matchMode = draft.matchMode;
     $('editor-panel').innerHTML =
       `${heading(m)}<div class="ability-overview" id="lab-abilities">${abilityCards(m)}</div><p class="notice">Each Pokémon has three ability choices, with one equipped alongside its innates. Choose up to four abilities you want together. Any-order matching can place each one in the equipped ability or any innate slot. Blank inputs leave the remaining abilities unrestricted. Every result is verified against the ${html(catalog.config.modulus)}-outcome randomizer.</p>${!on ? '<p class="notice warning">Ability and innate randomizers are off. Enable the ones you want to change in Game settings before searching.</p>' : ''}
-    <section class="panel"><div class="panel-heading"><h2>FIND YOUR COMBINATION</h2><span>Runs in a background worker</span></div><div class="checkrow" style="margin-top:0;margin-bottom:16px"><label><input id="match-any-order" type="checkbox" ${matchMode === 'any' ? 'checked' : ''}> Match abilities in any order</label></div><div class="target-grid">${[0, 1, 2, 3].map(i => `<label class="field"><span id="target-label-${i}"></span><input id="target-${i}" list="list-abilities" placeholder="Leave blank for any ability" autocomplete="off" ${on ? '' : 'disabled'}></label>`).join('')}</div><p class="field-help" id="match-help"></p><div class="actions-inline" style="margin-bottom:12px"><button type="button" id="fill-current" ${on ? '' : 'disabled'}>Fill blanks with current abilities</button></div><div class="search-control"><button id="search-button" class="primary" ${!on || save.damaged.length ? 'disabled' : ''}>Find combinations</button><button id="cancel-search" hidden>Stop search</button><label><input id="lock-slot" type="checkbox"> Keep ability slot ${m.abilitySlot + 1}</label><label><input id="keep-gender" type="checkbox" checked> Keep gender</label><label class="field apply-shiny"><span>Shininess when applied</span><select id="apply-shiny"><option value="keep">Keep current (${html(SHININESS[m.shiny] || 'Normal')})</option>${SHININESS.map((n, i) => `<option value="${i}">${n}</option>`).join('')}</select></label></div><div class="search-progress" id="search-progress" aria-live="polite"></div><progress id="search-meter" max="100" value="0" hidden></progress></section>
-    <div id="search-results"></div><section class="panel"><div class="panel-heading"><h2>PID & FORM PREVIEW</h2><span>Changing PID can change gender and randomized types</span></div><div class="field-grid"><label class="field"><span>PID · hexadecimal</span><input id="pid-input" value="${m.pid.toString(16).toUpperCase().padStart(8, '0')}" maxlength="8" pattern="[0-9A-Fa-f]{1,8}"></label><label class="field"><span>Preview species / Mega form</span><input id="preview-species" list="list-species" value="${html(display(s))}" autocomplete="off"></label><label class="field"><span>Preview ability slot</span><select id="preview-slot">${[0, 1, 2].map(i => `<option value="${i}" ${i === m.abilitySlot ? 'selected' : ''}>Slot ${i + 1}</option>`).join('')}</select></label></div><div class="form-footer"><p>Preview does not change species or PID until you apply a PID.</p><div class="actions-inline"><button id="preview-button">Preview</button><button id="reroll-button" ${save.damaged.length ? 'disabled' : ''}>Reroll PID</button><button id="apply-pid" class="primary" ${save.damaged.length ? 'disabled' : ''}>Apply PID</button></div></div><div id="pid-preview" style="margin-top:16px"></div></section>`;
+    <section class="panel" id="search-panel"><div class="panel-heading"><h2>FIND YOUR COMBINATION</h2><span>Runs in a background worker</span></div><div class="checkrow" style="margin-top:0;margin-bottom:16px"><label><input id="match-any-order" type="checkbox" ${matchMode === 'any' ? 'checked' : ''}> Match abilities in any order</label></div><div class="target-grid">${[0, 1, 2, 3].map(i => `<label class="field"><span id="target-label-${i}"></span><input id="target-${i}" list="list-abilities" placeholder="Leave blank for any ability" autocomplete="off" ${on ? '' : 'disabled'}></label>`).join('')}</div><p class="field-help" id="match-help"></p><div class="actions-inline" style="margin-bottom:12px"><button type="button" id="fill-current" ${on ? '' : 'disabled'}>Fill blanks with current abilities</button></div><div class="search-control"><button id="search-button" class="primary" ${!on || save.damaged.length ? 'disabled' : ''}>Find combinations</button><button id="cancel-search" hidden>Stop search</button><label><input id="lock-slot" type="checkbox"> Keep ability slot ${m.abilitySlot + 1}</label><label><input id="keep-gender" type="checkbox" checked> Keep gender</label><label class="field apply-shiny"><span>Shininess when applied</span><select id="apply-shiny"><option value="keep">Keep current (${html(SHININESS[m.shiny] || 'Normal')})</option>${SHININESS.map((n, i) => `<option value="${i}">${n}</option>`).join('')}</select></label></div><div class="search-progress" id="search-progress" aria-live="polite"></div><progress id="search-meter" max="100" value="0" hidden></progress></section>
+    <div id="search-results"></div><section class="panel" id="preview-panel"><div class="panel-heading"><h2>PID & FORM PREVIEW</h2><span>Changing PID can change gender and randomized types</span></div><div class="field-grid"><label class="field"><span>PID · hexadecimal</span><input id="pid-input" value="${m.pid.toString(16).toUpperCase().padStart(8, '0')}" maxlength="8" pattern="[0-9A-Fa-f]{1,8}"></label><label class="field"><span>Preview species / Mega form</span><input id="preview-species" list="list-species" value="${html(display(s))}" autocomplete="off"></label><label class="field"><span>Preview ability slot</span><select id="preview-slot">${[0, 1, 2].map(i => `<option value="${i}" ${i === m.abilitySlot ? 'selected' : ''}>Slot ${i + 1}</option>`).join('')}</select></label></div><div class="form-footer"><p>Preview does not change species or PID until you apply a PID.</p><div class="actions-inline"><button id="preview-button">Preview</button><button id="reroll-button" ${save.damaged.length ? 'disabled' : ''}>Reroll PID</button><button id="apply-pid" class="primary" ${save.damaged.length ? 'disabled' : ''}>Apply PID</button></div></div><div id="pid-preview" style="margin-top:16px"></div></section>`;
     const updateMatchLabels = () => {
       for (let i = 0; i < 4; i++)
         $('target-label-' + i).textContent =
@@ -3939,7 +4097,7 @@
         .join(
           '',
         )}</div><div class="form-footer"><p>Stat-affecting settings also refresh party stat caches.</p><div class="actions-inline"><button type="button" data-discard>Discard draft</button><button type="submit" class="primary">Apply game settings</button></div></div></section></fieldset></form>
-    <section class="panel"><div class="panel-heading"><h2>GAME DATA PROFILE</h2><span>${html(catalog.version)}</span></div><p class="field-help" style="margin-top:0">${Object.keys(catalog.species).length.toLocaleString()} species · ${Object.keys(catalog.moves).length} moves · ${Object.keys(catalog.abilities).length} abilities · ${catalog.config.banned.length} randomizer exclusions. Save files do not identify the exact ROM revision, so choose your game version next to the file name. 2.65.4, 2.65.4.11b, 2.65.5.2b and 2.65.1 (2.65 final) are bundled; other builds need matching data.</p><p class="field-help">For another build, import a generated catalog with explicit randomizer configuration. Nextdex JSON is accepted for builds using the same 38 blocked abilities as 2.65.4. Verify the profile against your ROM before using ability searches.</p><div class="form-footer"><div class="actions-inline"><button id="import-catalog">Import game data JSON</button><button id="reset-catalog">Use bundled ${LATEST_VERSION} data</button></div><span class="ev-total">All data stays local</span></div><input id="catalog-file" type="file" accept=".json,application/json" hidden></section>`;
+    <section class="panel" id="data-profile-panel"><div class="panel-heading"><h2>GAME DATA PROFILE</h2><span>${html(catalog.version)}</span></div><p class="field-help" style="margin-top:0">${Object.keys(catalog.species).length.toLocaleString()} species · ${Object.keys(catalog.moves).length} moves · ${Object.keys(catalog.abilities).length} abilities · ${catalog.config.banned.length} randomizer exclusions. Save files do not identify the exact ROM revision, so choose your game version next to the file name. 2.65.4, 2.65.4.11b, 2.65.5.2b and 2.65.1 (2.65 final) are bundled; other builds need matching data.</p><p class="field-help">For another build, import a generated catalog with explicit randomizer configuration. Nextdex JSON is accepted for builds using the same 38 blocked abilities as 2.65.4. Verify the profile against your ROM before using ability searches.</p><div class="form-footer"><div class="actions-inline"><button id="import-catalog">Import game data JSON</button><button id="reset-catalog">Use bundled ${LATEST_VERSION} data</button></div><span class="ev-total">All data stays local</span></div><input id="catalog-file" type="file" accept=".json,application/json" hidden></section>`;
     const form = $('settings-form');
     bindDirty(form);
     form.onsubmit = e => {
@@ -4178,7 +4336,7 @@
     const count = save.changedBytes(),
       checks = save.report();
     $('editor-panel').innerHTML =
-      `<div class="page-heading"><h1>Ready for your next run.</h1><p>Check your changes, download a backup, and export a verified battery save.</p></div><div class="review-stats"><div class="metric"><b>${save.history.length}</b><span>APPLIED OPERATIONS</span></div><div class="metric"><b>${count.toLocaleString()}</b><span>BYTES CHANGED</span></div><div class="metric"><b>${checks.filter(c => c.valid).length}/20</b><span>VALID SAVE SECTIONS</span></div></div><section class="panel"><div class="panel-heading"><h2>CHANGES THIS SESSION</h2><span>Undo is available in the toolbar</span></div>${save.history.length ? save.history.map((s, i) => `<div class="history-item">${String(i + 1).padStart(2, '0')} &nbsp; ${html(s)}</div>`).join('') : '<p class="field-help">No changes yet. An unchanged export is byte-for-byte identical to the original.</p>'}<div class="form-footer"><p>Original: ${html(filename)} · Output: ${save.bytes.length.toLocaleString('en-US')} bytes${save.extra ? ` (128 KB save + ${save.extra} bytes of emulator data kept as-is)` : ''}</p><button id="reset-all" ${!count ? 'disabled' : ''}>Revert all edits</button></div></section><section class="panel"><div class="panel-heading"><h2>EXPORT</h2><span>Full file preserved</span></div><p class="notice">Close your emulator before replacing its save. Rename the downloaded file to match your ROM, then boot normally and choose Continue. An old savestate can overwrite the edited battery save.</p><div class="field-grid"><label class="field"><span>File name</span><input id="export-name" value="${html(exportName())}" maxlength="120" autocomplete="off" spellcheck="false"></label><label class="field"><span>Save extension</span><select id="extension"><option value="sav" ${filename.toLowerCase().endsWith('.sav') ? 'selected' : ''}>.sav</option><option value="srm" ${filename.toLowerCase().endsWith('.srm') ? 'selected' : ''}>.srm</option></select></label><div class="full-width actions-inline"><button id="review-backup">Download original backup</button><button id="review-export" class="primary" ${save.damaged.length ? 'disabled' : ''}>Download verified edited save</button></div></div></section><section class="panel"><div class="panel-heading"><h2>SECTION INTEGRITY</h2><span>Read again from exported bytes</span></div><table class="check-table"><thead><tr><th>SECTION</th><th>PHYSICAL SECTOR</th><th>STORED CHECKSUM</th><th>RESULT</th></tr></thead><tbody>${checks.map(c => `<tr><td>${c.id}</td><td>${c.slot}</td><td><code>${c.stored.toString(16).toUpperCase().padStart(4, '0')}</code></td><td class="${c.valid ? 'ok' : 'bad-text'}">${c.valid ? 'Valid' : 'Failed'}</td></tr>`).join('')}</tbody></table></section>`;
+      `<div class="page-heading"><h1>Ready for your next run.</h1><p>Check your changes, download a backup, and export a verified battery save.</p></div><div class="review-stats"><div class="metric"><b>${save.history.length}</b><span>APPLIED OPERATIONS</span></div><div class="metric"><b>${count.toLocaleString()}</b><span>BYTES CHANGED</span></div><div class="metric"><b>${checks.filter(c => c.valid).length}/20</b><span>VALID SAVE SECTIONS</span></div></div><section class="panel" id="changes-panel"><div class="panel-heading"><h2>CHANGES THIS SESSION</h2><span>Undo is available in the toolbar</span></div>${save.history.length ? save.history.map((s, i) => `<div class="history-item">${String(i + 1).padStart(2, '0')} &nbsp; ${html(s)}</div>`).join('') : '<p class="field-help">No changes yet. An unchanged export is byte-for-byte identical to the original.</p>'}<div class="form-footer"><p>Original: ${html(filename)} · Output: ${save.bytes.length.toLocaleString('en-US')} bytes${save.extra ? ` (128 KB save + ${save.extra} bytes of emulator data kept as-is)` : ''}</p><button id="reset-all" ${!count ? 'disabled' : ''}>Revert all edits</button></div></section><section class="panel" id="export-panel"><div class="panel-heading"><h2>EXPORT</h2><span>Full file preserved</span></div><p class="notice">Close your emulator before replacing its save. Rename the downloaded file to match your ROM, then boot normally and choose Continue. An old savestate can overwrite the edited battery save.</p><div class="field-grid"><label class="field"><span>File name</span><input id="export-name" value="${html(exportName())}" maxlength="120" autocomplete="off" spellcheck="false"></label><label class="field"><span>Save extension</span><select id="extension"><option value="sav" ${filename.toLowerCase().endsWith('.sav') ? 'selected' : ''}>.sav</option><option value="srm" ${filename.toLowerCase().endsWith('.srm') ? 'selected' : ''}>.srm</option></select></label><div class="full-width actions-inline"><button id="review-backup">Download original backup</button><button id="review-export" class="primary" ${save.damaged.length ? 'disabled' : ''}>Download verified edited save</button></div></div></section><section class="panel" id="integrity-panel"><div class="panel-heading"><h2>SECTION INTEGRITY</h2><span>Read again from exported bytes</span></div><table class="check-table"><thead><tr><th>SECTION</th><th>PHYSICAL SECTOR</th><th>STORED CHECKSUM</th><th>RESULT</th></tr></thead><tbody>${checks.map(c => `<tr><td>${c.id}</td><td>${c.slot}</td><td><code>${c.stored.toString(16).toUpperCase().padStart(4, '0')}</code></td><td class="${c.valid ? 'ok' : 'bad-text'}">${c.valid ? 'Valid' : 'Failed'}</td></tr>`).join('')}</tbody></table></section>`;
     $('review-backup').onclick = backup;
     $('export-name').oninput = e => (exportBase = e.target.value);
     $('review-export').onclick = () => exportSave($('extension').value);
@@ -4456,16 +4614,46 @@
   (function heroPlate() {
     const plate = $('hero-plate');
     if (!plate) return;
-    const keys = ['CHARIZARD', 'GENGAR', 'LUCARIO', 'GARCHOMP', 'GARDEVOIR', 'METAGROSS'];
-    const list = Object.values(catalog.species);
-    plate.innerHTML = keys
-      .map(k => list.find(sp => sp.key === `SPECIES_${k}`))
-      .filter(Boolean)
-      .map(
-        sp =>
-          `<li><a href="#/pokedex/${sp.id}" aria-label="${html(sp.name)} in the Pokédex">${pokemonIcon(sp)}<span class="plate-no">No. ${String(sp.dex || sp.id).padStart(3, '0')}</span><span class="plate-name">${html(sp.name)}</span></a></li>`,
-      )
-      .join('');
+    // Any Pokémon with a Pokédex number. Once sprites are loaded, only ones that have a sprite.
+    const pool = () => {
+      const haveSprites = Object.keys(pokemonIcons).length > 0;
+      return Object.values(catalog.species).filter(
+        sp => sp.key && sp.dex > 0 && (!haveSprites || pokemonIcons[sp.key]),
+      );
+    };
+    const pick = shown => {
+      const all = pool().filter(sp => !shown.includes(sp.id));
+      return all[Math.floor(Math.random() * all.length)];
+    };
+    const tile = sp =>
+      `<a href="#/pokedex/${sp.id}" aria-label="${html(sp.name)} in the Pokédex">${pokemonIcon(sp)}<span class="plate-no">No. ${String(sp.dex).padStart(3, '0')}</span><span class="plate-name">${html(sp.name)}</span></a>`;
+    const shown = [];
+    for (let i = 0; i < 6; i++) {
+      const sp = pick(shown);
+      if (sp) shown.push(sp.id);
+    }
+    plate.innerHTML = shown.map(id => `<li>${tile(catalog.species[id])}</li>`).join('');
+    // Every 3 seconds the next tile, left to right, turns into another random Pokémon. It waits
+    // while the page is in the background, the editor is open, or the pointer is on the plate.
+    let next = 0,
+      paused = false;
+    plate.addEventListener('pointerenter', () => (paused = true));
+    plate.addEventListener('pointerleave', () => (paused = false));
+    plate.addEventListener('focusin', () => (paused = true));
+    plate.addEventListener('focusout', () => (paused = false));
+    setInterval(() => {
+      if (paused || document.hidden || $('welcome').hidden || !plate.offsetParent) return;
+      const li = plate.children[next];
+      const sp = li && pick(shown);
+      if (!sp) return;
+      shown[next] = sp.id;
+      li.classList.add('swap');
+      setTimeout(() => {
+        li.innerHTML = tile(sp);
+        li.classList.remove('swap');
+      }, 180);
+      next = (next + 1) % plate.children.length;
+    }, 3000);
   })();
   $('demo-button').onclick = () =>
     load(new File([ERCore.demo(catalog)], 'Demo.sav', { type: 'application/octet-stream' }), {

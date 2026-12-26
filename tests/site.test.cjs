@@ -193,3 +193,45 @@ test('service worker keeps only the editor page as its offline copy', () => {
   assert.match(sw, /const isApp = url\.pathname === new URL\('\.\/', scope\)\.pathname/);
   assert.match(sw, /if \(res\.ok && isApp\)/);
 });
+
+test('editor tabs split into sub-tabs whose sections exist in the page markup', () => {
+  const app = src('app.js');
+  for (const id of [
+    'pokemon-abilities',
+    'identity-panel',
+    'condition-panel',
+    'stats-panel',
+    'moves-panel',
+    'more-details',
+    'lab-abilities',
+    'search-panel',
+    'preview-panel',
+    'trainer-form',
+    'money-form',
+    'boxes-form',
+    'bag-panel',
+    'dex-panel',
+    'stats-form',
+    'nuzlocke-form',
+    'clock-form',
+    'roaming-panel',
+    'league-panel',
+    'elite-panel',
+    'story-panel',
+    'data-profile-panel',
+    'changes-panel',
+    'export-panel',
+    'integrity-panel',
+  ]) {
+    assert.match(app, new RegExp(`'#${id}'`), `${id} is a sub-tab section`);
+    assert.match(app, new RegExp(`id="${id}"`), `${id} is rendered`);
+  }
+  assert.match(app, /addEventListener\('invalid', e => subtabReveal\?\.\(e\.target\), true\)/);
+});
+
+test('welcome plate swaps one Pokémon every 3 seconds from the whole Pokédex', () => {
+  const app = src('app.js');
+  assert.match(app, /setInterval\(\(\) => \{\s*if \(paused \|\| document\.hidden/);
+  assert.match(app, /\}, 3000\);/);
+  assert.match(app, /sp\.key && sp\.dex > 0/);
+});

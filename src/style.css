@@ -5269,6 +5269,17 @@ body.play-full .play-bar button:not(#full-button):not(#pause-button) {
   background: none;
   border: 0;
 }
+.hero-plate li a {
+  transition: opacity 180ms ease;
+}
+.hero-plate li.swap a {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-plate li a {
+    transition: none;
+  }
+}
 .plate-no {
   font: 11px/1.2 var(--font-mono);
   color: var(--faint);
@@ -5407,5 +5418,54 @@ body.play-full .play-bar button:not(#full-button):not(#pause-button) {
   }
   .plate-name {
     font-size: 14px;
+  }
+}
+
+/* Sub-tabs inside an editor tab: one section shows at a time. */
+.subtabs {
+  display: flex;
+  gap: 6px;
+  margin: 4px 0 18px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.subtabs::-webkit-scrollbar {
+  display: none;
+}
+.subtabs button {
+  flex: none;
+  min-height: 38px;
+  padding: 7px 14px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--muted);
+  font-weight: 600;
+  border-radius: 4px;
+}
+.subtabs button:hover {
+  color: var(--ink);
+  border-color: var(--line-strong);
+}
+.subtabs button[aria-selected='true'] {
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+  color: var(--accent-text);
+}
+#editor-panel [hidden] {
+  display: none !important;
+}
+.two-columns:has(> [hidden]) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.two-columns:not(:has(> :not([hidden]))) {
+  display: none;
+}
+@media (max-width: 760px), (any-pointer: coarse) {
+  .subtabs {
+    margin-inline: -4px;
+    padding-inline: 4px;
+  }
+  .subtabs button {
+    min-height: 44px;
   }
 }
