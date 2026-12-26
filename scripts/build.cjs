@@ -150,6 +150,8 @@ if (dev)
     )
     .replace('<body class="play-page">', '<body class="play-page dev-build">');
 fs.writeFileSync(path.join(dist, 'play.html'), play);
+// Sign-in return page for the Community (email links and Discord/GitHub/Google).
+fs.copyFileSync(path.join(root, 'src/auth.html'), path.join(dist, 'auth.html'));
 const emu = path.join(dist, 'emu');
 fs.mkdirSync(emu, { recursive: true });
 for (const f of ['mgba.js', 'mgba.wasm', 'mgba.data', 'mgba.wrapper.js', 'LICENSE.txt'])

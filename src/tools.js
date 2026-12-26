@@ -209,6 +209,20 @@
     notify(`${speciesOf(speciesId).name} added to ${team().name}.`);
   };
 
+  // Community: a shared team, cleaned like any other, becomes a new team here.
+  G.cleanTeam = cleanTeam;
+  G.importTeam = t => {
+    if (teams.length >= 30) throw new Error('You have 30 teams. Delete one first.');
+    const clean = cleanTeam(t);
+    if (!clean.sets.length) throw new Error('That team has no Pokémon this game version knows.');
+    teams.push(clean);
+    teamIndex = teams.length - 1;
+    editing = null;
+    saveTeams();
+    return clean;
+  };
+  G.currentTeam = () => cleanTeam(team());
+
   function analysis(sets) {
     const types = H.TYPES;
     const rows = types.map(t => {
@@ -363,6 +377,7 @@
         <button type="button" id="team-copy-link"${t.sets.length ? '' : ' disabled'}>Copy share link</button>
         <button type="button" id="team-copy-text"${t.sets.length ? '' : ' disabled'}>Copy as text</button>
         <button type="button" id="team-card"${t.sets.length ? '' : ' disabled'}>Share as image</button>
+        <button type="button" id="team-community" data-icon="forum"${t.sets.length ? '' : ' disabled'}>Share to Community</button>
         <button type="button" id="team-paste">Paste a team</button>
         <button type="button" id="team-from-save">Bring in my party</button>
         <button type="button" id="team-to-save" class="primary"${t.sets.length ? '' : ' disabled'}>Put in my save</button>
@@ -509,6 +524,9 @@
       saveTeams();
       redraw();
     });
+    $('team-community').addEventListener('click', () =>
+      window.ERCommunity?.startShare(cleanTeam(t)),
+    );
     $('team-card').addEventListener('click', () => {
       const sets = t.sets.map(s => ({
         ...s,

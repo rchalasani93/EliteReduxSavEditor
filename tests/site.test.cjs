@@ -107,3 +107,27 @@ test('Catch now opens areas by badges', () => {
       five['After your next badge'].some(n => n.startsWith('Route 124')),
   );
 });
+
+test('Community escapes everything players write', () => {
+  const code = src('community.js');
+  // Player-written fields only ever reach the page through esc() or paragraphs() (which escapes).
+  // Lines that build HTML (they contain a tag) are checked; toasts and prompts are plain text.
+  const htmlLines = code.split('\n').filter(l => /<[a-z]/.test(l));
+  for (const line of htmlLines)
+    for (const field of ['name', 'username', 'description', 'body', 'reason', 'nickname'])
+      for (const m of line.matchAll(new RegExp(`\\$\\{([^}]*\\.${field})\\}`, 'g')))
+        assert.fail(`unescaped \${${m[1]}} in community.js`);
+  assert.match(code, /const paragraphs = text => esc\(text\)/);
+  assert.doesNotMatch(
+    code,
+    /service_role|eyJhbGciOi/,
+    'only the publishable key belongs in the page',
+  );
+});
+
+test('the sign-in return page clears tokens from the address', () => {
+  const page = src('auth.html');
+  assert.match(page, /history\.replaceState\(null, '', location\.pathname\)/);
+  assert.match(page, /location\.replace\(/);
+  assert.match(page, /no-referrer/);
+});

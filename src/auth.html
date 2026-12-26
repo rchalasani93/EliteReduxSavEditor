@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Signing in · Redux Save Studio</title>
+    <style>
+      body {
+        font: 16px system-ui, sans-serif;
+        background: #f3eee3;
+        color: #1f2a2b;
+        display: grid;
+        place-items: center;
+        min-height: 100vh;
+        margin: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <p id="msg">Signing you in…</p>
+    <script>
+      // Email links and Discord/GitHub/Google sign-in come back here with the session (or an
+      // error) in the address. Hand it to the Community page once, then wipe it from the address
+      // and history so the tokens aren't left in the URL.
+      (() => {
+        const read = s => new URLSearchParams(s.replace(/^[#?]/, ''));
+        const hash = read(location.hash),
+          query = read(location.search);
+        const get = k => hash.get(k) || query.get(k) || '';
+        const token = /^[A-Za-z0-9._~+/=-]{20,4096}$/;
+        const out = {};
+        if (get('error') || get('error_description'))
+          out.error = (get('error_description') || get('error')).replace(/\+/g, ' ').slice(0, 200);
+        else if (token.test(get('access_token')) && /^[A-Za-z0-9._~+/=-]{6,512}$/.test(get('refresh_token')))
+          Object.assign(out, {
+            access_token: get('access_token'),
+            refresh_token: get('refresh_token'),
+            expires_in: Math.min(86400, +get('expires_in') || 3600),
+            type: ['signup', 'recovery', 'magiclink', 'invite', 'email_change'].includes(get('type'))
+              ? get('type')
+              : 'oauth',
+          });
+        else out.error = 'The sign-in link was incomplete or has expired. Try again.';
+        let back = '#/community';
+        try {
+          sessionStorage.setItem('er-auth-handoff', JSON.stringify(out));
+          const r = sessionStorage.getItem('er-auth-return');
+          if (r === '#/community/share') back = r;
+          sessionStorage.removeItem('er-auth-return');
+        } catch {
+          document.getElementById('msg').textContent = 'This browser blocked sign-in storage. Allow site data and try again.';
+          return;
+        }
+        history.replaceState(null, '', location.pathname);
+        location.replace('./' + back);
+      })();
+    </script>
+  </body>
+</html>
