@@ -97,10 +97,13 @@ self.addEventListener('fetch', e => {
     return;
   }
   if (req.mode === 'navigate') {
+    // Only the editor page itself becomes the offline copy. Other pages (the search pages, the
+    // sign-in return page) must never replace it.
+    const isApp = url.pathname === new URL('./', scope).pathname;
     e.respondWith(
       fetch(req)
         .then(res => {
-          if (res.ok) {
+          if (res.ok && isApp) {
             const copy = res.clone();
             caches.open(CACHE).then(c => c.put(new URL('./', scope).href, copy));
           }

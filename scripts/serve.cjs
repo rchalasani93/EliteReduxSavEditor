@@ -12,7 +12,8 @@ http
       res.end();
       return;
     }
-    const file = path.resolve(root, '.' + (name === '/' ? '/index.html' : name));
+    // Like GitHub Pages: a folder path serves its index.html.
+    const file = path.resolve(root, '.' + (name.endsWith('/') ? name + 'index.html' : name));
     if (file !== root && !file.startsWith(root + path.sep)) {
       res.writeHead(403);
       res.end();
@@ -33,6 +34,7 @@ http
         '.xml': 'application/xml',
         '.wasm': 'application/wasm',
         '.txt': 'text/plain; charset=utf-8',
+        '.woff2': 'font/woff2',
       };
       // The Play-test page needs cross-origin isolation (the live site's service worker adds it).
       if (/\/play\.html$|\/emu\//.test(file.replace(/\\/g, '/'))) {

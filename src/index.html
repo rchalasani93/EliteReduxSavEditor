@@ -36,9 +36,34 @@
       property="og:description"
       content="Elite Redux save editor with a Pokédex, team builder, damage calculator, trainer teams and run tracker. Works offline; your save stays on your device."
     />
-    <meta name="twitter:card" content="summary" />
+    <meta
+      property="og:image"
+      content="https://rchalasani93.github.io/EliteReduxSavEditor/og-image.png"
+    />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
     <script type="application/ld+json">
-      {"@context":"https://schema.org","@type":"WebApplication","name":"Redux Save Studio","alternateName":"Elite Redux Save Editor","url":"https://rchalasani93.github.io/EliteReduxSavEditor/","description":"A private, offline-capable save editor and companion for Pokémon Elite Redux: party and PC editing, ability combinations, game settings, Pokédex, team builder, damage calculator, trainer teams and a Nuzlocke run tracker.","featureList":["Elite Redux save editor (.sav and .srm) with ability and innate search","Pokédex with abilities, innates, level-up moves and wild encounters","Trainer teams on Ace, Elite and Hell difficulty","Team builder with share links and send-to-save","Damage calculator with Elite Redux abilities","Nuzlocke run tracker filled in from your save"],"applicationCategory":"GameApplication","operatingSystem":"Any","browserRequirements":"Requires JavaScript","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "Redux Save Studio",
+        "alternateName": "Elite Redux Save Editor",
+        "url": "https://rchalasani93.github.io/EliteReduxSavEditor/",
+        "description": "A private, offline-capable save editor and companion for Pokémon Elite Redux: party and PC editing, ability combinations, game settings, Pokédex, team builder, damage calculator, trainer teams and a Nuzlocke run tracker.",
+        "featureList": [
+          "Elite Redux save editor (.sav and .srm) with ability and innate search",
+          "Pokédex with abilities, innates, level-up moves and wild encounters",
+          "Trainer teams on Ace, Elite and Hell difficulty",
+          "Team builder with share links and send-to-save",
+          "Damage calculator with Elite Redux abilities",
+          "Nuzlocke run tracker filled in from your save"
+        ],
+        "applicationCategory": "GameApplication",
+        "operatingSystem": "Any",
+        "browserRequirements": "Requires JavaScript",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+      }
     </script>
     <style>
       /* STYLES */
@@ -53,8 +78,7 @@
       hidden
     >
       <p>
-        Allow anonymous usage statistics (Google Analytics page views) to help improve the editor?
-        Your save and your edits never leave this device.
+        Allow anonymous Google Analytics page views? Your save never leaves this device.
         <button type="button" class="link-button" id="analytics-more">Privacy details</button>
       </p>
       <div class="actions-inline">
@@ -66,10 +90,14 @@
     <header class="topbar">
       <a class="brand" href="#/" aria-label="Redux Save Studio, save editor"
         ><span class="brand-mark" aria-hidden="true">R</span
-        ><span class="brand-text">Redux Save Studio<small id="brand-version">ELITE REDUX</small></span></a
+        ><span class="brand-text"
+          >Redux Save Studio<small id="brand-version">ELITE REDUX</small></span
+        ></a
       >
       <div class="global-search" role="search" aria-label="Search the site">
-        <label for="global-search" class="sr-only">Search Pokémon, moves, abilities, items and trainers</label>
+        <label for="global-search" class="sr-only"
+          >Search Pokémon, moves, abilities, items and trainers</label
+        >
         <input
           id="global-search"
           type="search"
@@ -84,19 +112,32 @@
       </div>
       <div class="top-actions">
         <span class="privacy"><i></i> Your save stays on this device</span
-        ><a href="#/community/signin" id="account-link" class="button-like quiet" data-icon="login">Sign in</a
-        ><button id="install-app" class="quiet" type="button" aria-label="Install app" hidden>Install<span class="wide-only"> app</span></button
-        ><button id="theme-button" class="quiet" type="button" aria-pressed="false">Dark mode</button
-        ><button id="help-button" class="quiet" aria-label="How to use"><span class="wide-only">How to use</span><span class="narrow-only">Help</span></button>
+        ><a href="#/community/signin" id="account-link" class="button-like quiet" data-icon="login"
+          >Sign in</a
+        ><button id="install-app" class="quiet" type="button" aria-label="Install app" hidden>
+          Install<span class="wide-only"> app</span></button
+        ><button id="theme-button" class="quiet" type="button" aria-pressed="false">
+          Dark mode</button
+        ><button id="help-button" class="quiet" aria-label="How to use">
+          <span class="wide-only">How to use</span><span class="narrow-only">Help</span>
+        </button>
       </div>
     </header>
     <nav class="site-nav" aria-label="Sections">
       <a href="#/" data-nav="save">Save editor</a><a href="#/pokedex" data-nav="pokedex">Pokédex</a
-      ><a href="#/abilities" data-nav="abilities">Abilities</a><a href="#/moves" data-nav="moves">Moves</a
-      ><a href="#/items" data-nav="items">Items</a><a href="#/trainers" data-nav="trainers">Trainers</a
-      ><a href="#/team" data-nav="team">Team builder</a><a href="#/calc" data-nav="calc">Damage calc</a
-      ><a href="#/run" data-nav="run">Run tracker</a><a href="#/prep" data-nav="prep">Boss prep</a
-      ><a href="play.html" data-nav="play" id="play-link">Play</a><a href="#/more" data-nav="more">More</a>
+      ><a href="#/abilities" data-nav="abilities">Abilities</a
+      ><a href="#/moves" data-nav="moves">Moves</a><a href="#/items" data-nav="items">Items</a
+      ><a href="#/trainers" data-nav="trainers">Trainers</a
+      ><a href="#/team" data-nav="team">Team builder</a
+      ><a href="#/calc" data-nav="calc">Damage calc</a><a href="#/run" data-nav="run">Run tracker</a
+      ><a href="#/prep" data-nav="prep">Boss prep</a
+      ><a href="play.html" data-nav="play" id="play-link">Play</a
+      ><a href="#/more" data-nav="more">More</a>
+    </nav>
+    <nav class="tabbar" aria-label="Main sections">
+      <a href="#/" data-nav="save">Editor</a><a href="#/pokedex" data-nav="pokedex">Pokédex</a
+      ><a href="#/team" data-nav="team">Team</a><a href="#/calc" data-nav="calc">Calc</a
+      ><a href="#/more" data-nav="more" data-tab-more>More</a>
     </nav>
     <main id="main">
       <section id="guide" class="guide" hidden aria-live="polite"></section>
@@ -107,6 +148,7 @@
             Open a battery save from your emulator, change your Pokémon, items and settings, and
             download a checked copy. Your original file stays untouched.
           </p>
+          <ol class="hero-plate" id="hero-plate" aria-label="A few Pokémon from the Pokédex"></ol>
         </div>
         <label class="dropzone" id="dropzone" for="save-file"
           ><h2>Open your Elite Redux save</h2>
@@ -173,8 +215,8 @@
           overwritten.
         </p>
         <p class="welcome-note install-note">
-          Install it: on Android or desktop Chrome use <b>Install app</b> (then share a .sav from your
-          file manager straight to it); on iPhone use Share, then Add to Home Screen.
+          Install it: on Android or desktop Chrome use <b>Install app</b> (then share a .sav from
+          your file manager straight to it); on iPhone use Share, then Add to Home Screen.
         </p>
         <h2 class="welcome-tools-title">Also in the studio</h2>
         <dl class="capabilities tool-links">
@@ -187,17 +229,25 @@
           <dd>Gym leaders, the Elite Four and every other trainer, on Ace, Elite and Hell.</dd>
           <dt><a href="#/team">Team builder</a></dt>
           <dd>
-            Six full sets with type matchups, share links, Showdown text, and one click to put
-            them in your save.
+            Six full sets with type matchups, share links, Showdown text, and one click to put them
+            in your save.
           </dd>
           <dt><a href="#/calc">Damage calculator</a></dt>
           <dd>Damage ranges and KO chances with Elite Redux abilities, items and weather.</dd>
           <dt><a href="#/run">Run tracker</a></dt>
           <dd>
-            One encounter per area, your party and the fallen, filled in from where each Pokémon
-            in your save was caught.
+            One encounter per area, your party and the fallen, filled in from where each Pokémon in
+            your save was caught.
           </dd>
         </dl>
+        <p class="welcome-note browse-pages">
+          Quick reference pages:
+          <a href="pokedex/">Pokédex list</a> · <a href="abilities/">Abilities</a> ·
+          <a href="moves/">Moves</a> · <a href="boss-teams/">Boss teams</a> ·
+          <a href="damage-calculator/">Damage calculator</a> ·
+          <a href="team-builder/">Team builder</a> ·
+          <a href="nuzlocke-tracker/">Nuzlocke tracker</a>
+        </p>
       </section>
       <section id="workspace" hidden>
         <div class="savebar">
@@ -211,7 +261,13 @@
           <div class="save-actions">
             <button id="open-button" class="quiet">Open another</button
             ><button id="backup-button" class="quiet">Original backup</button
-            ><button id="undo-button" class="icon-button" title="Undo (Ctrl+Z)" aria-label="Undo" data-icon="undo">
+            ><button
+              id="undo-button"
+              class="icon-button"
+              title="Undo (Ctrl+Z)"
+              aria-label="Undo"
+              data-icon="undo"
+            >
               <span class="btn-text">Undo</span></button
             ><button
               id="redo-button"
@@ -221,7 +277,8 @@
               data-icon="redo"
             >
               <span class="btn-text">Redo</span></button
-            ><button id="saveback-button" class="primary" data-icon="save" hidden>Save to file</button
+            ><button id="saveback-button" class="primary" data-icon="save" hidden>
+              Save to file</button
             ><button id="export-button" class="primary" data-icon="download">Export .sav</button>
           </div>
         </div>
