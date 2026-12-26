@@ -4417,6 +4417,8 @@
       render();
       if (!demo && !next.damaged.length) window.ERHistory?.record(raw, file.name, 'Opened');
       if (location.hash && !/^#\/?$/.test(location.hash)) location.hash = '#/';
+      // Start at the top of the editor, not wherever the welcome page was scrolled to.
+      window.scrollTo(0, 0);
       notify(
         save.damaged.length
           ? 'This save has checksum errors; editing is disabled.'
@@ -4446,6 +4448,25 @@
   $('saveback-button').onclick = () => saveBack();
   $('backup-button').onclick = backup;
   $('export-button').onclick = () => exportSave();
+  // A small "plate" of Pokémon on the welcome screen, like a page from a field guide. Each one
+  // opens its Pokédex entry. Sprites arrive with the sprite file; until then the tiles hold space.
+  // The quick reference pages live on the website, not inside the downloaded offline file.
+  if (location.protocol === 'file:')
+    document.querySelectorAll('.browse-pages').forEach(el => (el.hidden = true));
+  (function heroPlate() {
+    const plate = $('hero-plate');
+    if (!plate) return;
+    const keys = ['CHARIZARD', 'GENGAR', 'LUCARIO', 'GARCHOMP', 'GARDEVOIR', 'METAGROSS'];
+    const list = Object.values(catalog.species);
+    plate.innerHTML = keys
+      .map(k => list.find(sp => sp.key === `SPECIES_${k}`))
+      .filter(Boolean)
+      .map(
+        sp =>
+          `<li><a href="#/pokedex/${sp.id}" aria-label="${html(sp.name)} in the Pokédex">${pokemonIcon(sp)}<span class="plate-no">No. ${String(sp.dex || sp.id).padStart(3, '0')}</span><span class="plate-name">${html(sp.name)}</span></a></li>`,
+      )
+      .join('');
+  })();
   $('demo-button').onclick = () =>
     load(new File([ERCore.demo(catalog)], 'Demo.sav', { type: 'application/octet-stream' }), {
       demo: true,

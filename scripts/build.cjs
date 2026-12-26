@@ -23,6 +23,7 @@ const ANALYTICS = [
   'https://www.googletagmanager.com',
   'https://*.google-analytics.com',
   'https://*.analytics.google.com',
+  'https://www.google.com',
 ];
 function withCsp(
   page,
@@ -52,6 +53,7 @@ function withCsp(
         `style-src 'self' 'unsafe-inline'`,
         `img-src 'self' data: blob:${images.length ? ' ' + images.join(' ') : ''}`,
         `connect-src 'self'${connect.length ? ' ' + connect.join(' ') : ''}`,
+        `font-src 'self' data:`,
         `worker-src 'self' blob:`,
         `manifest-src 'self'`,
         `object-src 'none'`,
@@ -95,6 +97,10 @@ for (const [marker, file] of [
   html = html.replace(`/* ${marker} */`, () =>
     fs.readFileSync(path.join(root, 'src', file), 'utf8').replace(/<\/script/gi, '<\\/script'),
   );
+// The heading face (Fraunces, SIL OFL) goes into the page as a data URL, so the offline file
+// shows the same type and nothing extra has to load before the first headline paints.
+const FONT_FACE = `@font-face { font-family: 'Fraunces'; font-style: normal; font-weight: 600; font-display: swap; src: url(data:font/woff2;base64,${fs.readFileSync(path.join(root, 'src/fonts/fraunces-latin-600-normal.woff2')).toString('base64')}) format('woff2'); }`;
+html = html.replace('/* FONT_FACE */', () => FONT_FACE);
 html = html.replace('__VERSION__', require(path.join(root, 'package.json')).version);
 // ER_CHANNEL=dev marks the preview build published under /dev/ from the develop branch.
 if (process.env.ER_CHANNEL === 'dev') {
@@ -194,6 +200,7 @@ for (const [marker, file] of [
   ['PLAY', 'src/play.js'],
 ])
   play = play.replace(`/* ${marker} */`, () => read(file).replace(/<\/script/gi, '<\\/script'));
+play = play.replace('/* FONT_FACE */', () => FONT_FACE);
 if (dev)
   play = play
     .replace(
@@ -221,14 +228,25 @@ fs.writeFileSync(
     .replace('__FILES__', JSON.stringify(precache)),
 );
 fs.writeFileSync(path.join(dist, 'index.html'), withCsp(hosted, MAIN_CSP));
-// Production gets a sitemap for Google Search Console. The /dev/ preview is noindex, so it has none.
-const sitemap = path.join(dist, 'sitemap.xml');
-if (process.env.ER_CHANNEL === 'dev') fs.rmSync(sitemap, { force: true });
-else
-  fs.writeFileSync(
-    sitemap,
-    '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url>\n    <loc>https://rchalasani93.github.io/EliteReduxSavEditor/</loc>\n  </url>\n</urlset>\n',
-  );
+// Plain-HTML pages for search engines (Pokédex, abilities, moves, boss teams and the main tools),
+// the 404 page and, on production only, the sitemap. The /dev/ preview copies are noindex.
+{
+  const core = require(path.join(root, 'src/core.js'));
+  const base = JSON.parse(fs.readFileSync(path.join(root, 'src/catalog.json'), 'utf8'));
+  const patches = JSON.parse(fs.readFileSync(path.join(root, 'src/catalog-patches.json'), 'utf8'));
+  const version = /LATEST_VERSION = '([^']+)'/.exec(
+    fs.readFileSync(path.join(root, 'src/app.js'), 'utf8'),
+  )[1];
+  require('./seo-pages.cjs').build({
+    dist,
+    dev,
+    version,
+    catalog: core.applyCatalogPatch(base, patches[version]),
+    guide: JSON.parse(guide),
+    withCsp: page => withCsp(page),
+  });
+  if (dev) fs.rmSync(path.join(dist, 'sitemap.xml'), { force: true });
+}
 fs.writeFileSync(path.join(dist, iconsFile), icons);
 fs.writeFileSync(path.join(dist, guideFile), guide);
 fs.writeFileSync(path.join(root, 'Redux Save Studio.html'), withCsp(standalone, MAIN_CSP));

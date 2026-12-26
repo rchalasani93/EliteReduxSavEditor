@@ -201,7 +201,12 @@
       $('workspace').hidden = true;
     }
     document.querySelectorAll('[data-nav]').forEach(a => {
-      const on = a.dataset.nav === name || (a.dataset.nav === 'more' && MORE.includes(name));
+      const on =
+        a.dataset.nav === name ||
+        (a.dataset.nav === 'more' &&
+          (MORE.includes(name) ||
+            // The phone tab bar has only five tabs, so More stands for every other section.
+            (a.hasAttribute('data-tab-more') && !TAB_ROUTES.includes(name))));
       a.classList.toggle('active', on);
       if (on) {
         a.setAttribute('aria-current', 'page');
@@ -222,6 +227,7 @@
       ? app()?.editorTitle?.() || document.title
       : `${views[name].title(r) || 'Guide'} · Elite Redux · Redux Save Studio`;
   }
+  const TAB_ROUTES = ['save', 'pokedex', 'team', 'calc'];
   const MORE = ['more', 'types', 'natures', 'compare', 'community', 'history', 'rom', 'catch'];
   function render() {
     if (!current || current.route === 'save') return;
@@ -1033,10 +1039,19 @@
         ],
         ['#/community', 'Community', 'Ratings, comments and shared teams from other players.'],
       ];
+      const sections = [
+        ['#/abilities', 'Abilities'],
+        ['#/moves', 'Moves'],
+        ['#/items', 'Items'],
+        ['#/trainers', 'Trainers'],
+        ['#/run', 'Run tracker'],
+        ['#/prep', 'Boss prep'],
+        ['play.html', 'Play'],
+      ];
       return page(
         'More tools',
         '',
-        `<dl class="tool-list">${tools.map(([h, t, d]) => `<dt><a href="${h}">${t}</a></dt><dd>${d}</dd>`).join('')}</dl>`,
+        `<nav class="phone-sections" aria-label="Other sections">${sections.map(([h, t]) => `<a href="${h}" data-nav="${h === 'play.html' ? 'play' : h.slice(2)}">${t}</a>`).join('')}</nav><dl class="tool-list">${tools.map(([h, t, d]) => `<dt><a href="${h}">${t}</a></dt><dd>${d}</dd>`).join('')}</dl>`,
       );
     },
   };

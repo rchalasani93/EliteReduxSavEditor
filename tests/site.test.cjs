@@ -144,3 +144,52 @@ test('pages carry a hash-based Content Security Policy and refuse to be framed',
   for (const page of ['index.html', 'play.html'])
     assert.match(src(page), /window\.top !== window\.self/);
 });
+
+test('search pages: each has its own title, description, canonical and one h1; sitemap lists them', () => {
+  const os = require('os');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'seo-'));
+  const core = require('../src/core.js');
+  const base = JSON.parse(src('catalog.json'));
+  const patches = JSON.parse(src('catalog-patches.json'));
+  const slugs = require('../scripts/seo-pages.cjs').build({
+    dist: dir,
+    dev: false,
+    version: '2.65.1',
+    catalog: core.applyCatalogPatch(base, patches['2.65.1']),
+    guide: JSON.parse(src('guide.json')),
+    withCsp: page => page,
+  });
+  const titles = new Set();
+  for (const slug of slugs) {
+    const page = fs.readFileSync(path.join(dir, slug, 'index.html'), 'utf8');
+    const title = /<title>([^<]+)<\/title>/.exec(page)[1];
+    assert.ok(title.length >= 30 && title.length <= 65, `${slug} title length ${title.length}`);
+    titles.add(title);
+    const desc = /name="description" content="([^"]+)"/.exec(page)[1];
+    assert.ok(
+      desc.length >= 110 && desc.length <= 170,
+      `${slug} description length ${desc.length}`,
+    );
+    assert.match(
+      page,
+      new RegExp(
+        `rel="canonical" href="https://rchalasani93\\.github\\.io/EliteReduxSavEditor/${slug}/"`,
+      ),
+    );
+    assert.equal((page.match(/<h1[\s>]/g) || []).length, 1, `${slug} has one h1`);
+    assert.doesNotMatch(page, /noindex/);
+    assert.match(page, /og:image" content="https:\/\//);
+  }
+  assert.equal(titles.size, slugs.length, 'titles are unique');
+  const sitemap = fs.readFileSync(path.join(dir, 'sitemap.xml'), 'utf8');
+  for (const slug of slugs)
+    assert.match(sitemap, new RegExp(`/EliteReduxSavEditor/${slug}/</loc>`));
+  assert.match(fs.readFileSync(path.join(dir, '404.html'), 'utf8'), /noindex/);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('service worker keeps only the editor page as its offline copy', () => {
+  const sw = src('sw.js');
+  assert.match(sw, /const isApp = url\.pathname === new URL\('\.\/', scope\)\.pathname/);
+  assert.match(sw, /if \(res\.ok && isApp\)/);
+});

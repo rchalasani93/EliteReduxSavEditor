@@ -1,3 +1,4 @@
+/* FONT_FACE */
 /* Two themes: a light field guide (default) and a dark night console. Colours are roles. */
 :root {
   color-scheme: light;
@@ -27,7 +28,7 @@
   --warn-soft: #f6e8c6;
   --overlay: rgb(31 38 35 / 45%);
   --font: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  --font-head: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
+  --font-head: 'Fraunces', 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
   --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
 }
 :root[data-theme='dark'] {
@@ -5226,4 +5227,185 @@ body.play-full .play-bar button:not(#full-button):not(#pause-button) {
 }
 .mod-log small {
   color: var(--muted);
+}
+
+/* ---- Welcome plate, phone tab bar, compact header (December 2026) ------------------------- */
+.hero-plate {
+  list-style: none;
+  margin: 26px auto 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  max-width: 640px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+/* Hold the plate's space before the script fills it, so the drop zone below doesn't jump. */
+.hero-plate:empty {
+  min-height: 120px;
+}
+.hero-plate li + li {
+  border-left: 1px solid var(--line);
+}
+.hero-plate a {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 8px 4px 10px;
+  color: var(--ink);
+  text-decoration: none;
+}
+.hero-plate a:hover .plate-name,
+.hero-plate a:focus-visible .plate-name {
+  color: var(--accent-text);
+  text-decoration: underline;
+}
+.hero-plate .mon-emblem,
+.hero-plate .mon-emblem img,
+.hero-plate .unknown-mon-icon {
+  width: 64px;
+  height: 64px;
+  image-rendering: pixelated;
+  background: none;
+  border: 0;
+}
+.plate-no {
+  font: 11px/1.2 var(--font-mono);
+  color: var(--faint);
+  margin-top: 2px;
+}
+.plate-name {
+  font-family: var(--font-head);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.tabbar,
+.phone-sections {
+  display: none;
+}
+@media (max-width: 760px) {
+  .hero-plate {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin-top: 20px;
+  }
+  .hero-plate:empty {
+    min-height: 238px;
+  }
+  .hero-plate li:nth-child(4) {
+    border-left: 0;
+  }
+  .hero-plate li:nth-child(n + 4) {
+    border-top: 1px solid var(--line);
+  }
+  .site-nav {
+    display: none;
+  }
+  .tabbar {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 30;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    background: var(--panel);
+    border-top: 1px solid var(--line-strong);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  .tabbar a {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-height: 56px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted);
+    text-decoration: none;
+    border-top: 2px solid transparent;
+  }
+  .tabbar a .mi {
+    width: 22px;
+    height: 22px;
+    margin: 0;
+  }
+  .tabbar a.active {
+    color: var(--accent-text);
+    border-top-color: var(--accent);
+  }
+  body:not(.play-page) {
+    padding-bottom: calc(58px + env(safe-area-inset-bottom, 0px));
+  }
+  .analytics-consent {
+    bottom: calc(66px + env(safe-area-inset-bottom, 0px));
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 10px;
+    font-size: 12px;
+    line-height: 1.4;
+  }
+  .analytics-consent .actions-inline {
+    display: flex;
+    gap: 6px;
+    flex: none;
+  }
+  .analytics-consent .actions-inline button {
+    min-height: 40px;
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+  .analytics-consent .actions-inline .mi {
+    display: none;
+  }
+  .phone-sections {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0 0 20px;
+  }
+  .phone-sections a {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 9px 12px;
+    min-height: 44px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--ink);
+    text-decoration: none;
+    font-weight: 600;
+  }
+  .brand {
+    font-size: 16px;
+  }
+  .brand-text {
+    white-space: nowrap;
+  }
+  .brand-text small {
+    display: none;
+  }
+}
+@media (max-width: 480px) {
+  #account-link.has-mi {
+    font-size: 0;
+    padding: 9px 11px;
+  }
+  #account-link.has-mi > .mi {
+    width: 20px;
+    height: 20px;
+    margin: 0;
+  }
+  #help-button.has-mi {
+    font-size: 0;
+    padding: 9px 11px;
+  }
+  #help-button.has-mi > .mi {
+    width: 20px;
+    height: 20px;
+    margin: 0;
+  }
+  .plate-name {
+    font-size: 14px;
+  }
 }
