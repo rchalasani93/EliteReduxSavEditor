@@ -103,6 +103,10 @@ const NAMES = [
   'egg',
   'water_drop',
   'stop',
+  'account_circle',
+  'login',
+  'admin_panel_settings',
+  'gavel',
 ];
 
 const dir = process.argv[2];

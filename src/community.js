@@ -44,6 +44,19 @@
   let session = null; // { access_token, refresh_token, expires_at, user }
   let profile; // undefined: not loaded, null: no username yet, { username }
   let recovery = false; // signed in from a password-reset link: ask for a new password
+  let isMod = false; // the moderator role is granted in the database, never from the page
+  // The header link reads "Sign in", or the community name once signed in.
+  function syncHeader() {
+    const a = document.getElementById('account-link');
+    if (!a) return;
+    const label = !session ? 'Sign in' : profile ? `@${profile.username}` : 'Account';
+    if (a.textContent.trim() !== label) {
+      a.dataset.icon = session ? 'account_circle' : 'login';
+      a.textContent = label;
+    }
+    a.href = session ? '#/community/account' : '#/community/signin';
+    a.title = session ? 'Your Community account' : 'Sign in to the Community';
+  }
   const keep = () => ls.get(KEEP) === '1';
   function setSession(s) {
     session = s && s.access_token ? s : null;
@@ -53,7 +66,11 @@
       STORE,
       session && keep() ? JSON.stringify({ refresh_token: session.refresh_token }) : null,
     );
-    if (!session) profile = undefined;
+    if (!session) {
+      profile = undefined;
+      isMod = false;
+    }
+    syncHeader();
   }
   async function http(url, { method = 'GET', body, auth = true, headers = {} } = {}) {
     const h = { apikey: SB.key, ...headers };
@@ -137,8 +154,13 @@
   }
   async function loadProfile() {
     if (!session?.user) return;
-    const { data } = await rest(`profiles?id=eq.${session.user.id}&select=username`);
-    profile = data?.[0] || null;
+    const [p, m] = await Promise.all([
+      rest(`profiles?id=eq.${session.user.id}&select=username`),
+      rest(`moderators?user_id=eq.${session.user.id}&select=user_id`).catch(() => ({ data: [] })),
+    ]);
+    profile = p.data?.[0] || null;
+    isMod = !!m.data?.length;
+    syncHeader();
   }
   // Tokens arriving from auth.html (email links and Discord/GitHub/Google), or a kept refresh token.
   const ready = (async () => {
@@ -164,6 +186,7 @@
     } catch {
       setSession(null);
     }
+    syncHeader();
     if (G.current()?.route === 'community') G.render();
   })();
 
@@ -286,7 +309,7 @@
   function accountBar() {
     if (!session)
       return `<div class="community-account"><span>Sign in to share teams, rate and comment. Browsing is open to everyone.</span><a class="button-like" href="#/community/signin" data-icon="person_add">Sign in</a></div>`;
-    return `<div class="community-account"><span>Signed in${profile ? ` as <b>@${esc(profile.username)}</b>` : ''}</span><a class="button-like" href="#/community/account" data-icon="settings">Account</a><button type="button" id="cm-signout" data-icon="arrow_back">Sign out</button></div>`;
+    return `<div class="community-account"><span>Signed in${profile ? ` as <b>@${esc(profile.username)}</b>` : ''}${isMod ? ' · moderator' : ''}</span>${isMod ? '<a class="button-like" href="#/community/moderation" data-icon="admin_panel_settings">Moderation</a>' : ''}<a class="button-like" href="#/community/account" data-icon="settings">Account</a><button type="button" id="cm-signout" data-icon="arrow_back">Sign out</button></div>`;
   }
 
   function signInView() {
@@ -391,14 +414,14 @@
     const comments = d.comments
       .map(
         c =>
-          `<li><div class="comment-head"><b>@${esc(c.profiles?.username || 'someone')}</b><small>${when(c.created_at)}</small>${session?.user?.id === c.user_id ? `<button type="button" class="quiet" data-del-comment="${esc(c.id)}" data-icon="delete">Delete</button>` : session ? `<button type="button" class="quiet" data-report-comment="${esc(c.id)}" data-icon="flag">Report</button>` : ''}</div><p>${paragraphs(c.body)}</p></li>`,
+          `<li><div class="comment-head"><b>@${esc(c.profiles?.username || 'someone')}</b><small>${when(c.created_at)}</small>${session?.user?.id === c.user_id ? `<button type="button" class="quiet" data-del-comment="${esc(c.id)}" data-icon="delete">Delete</button>` : session ? `<button type="button" class="quiet" data-report-comment="${esc(c.id)}" data-icon="flag">Report</button>${isMod ? `<button type="button" class="quiet" data-del-comment="${esc(c.id)}" data-icon="gavel">Remove</button>` : ''}` : ''}</div><p>${paragraphs(c.body)}</p></li>`,
       )
       .join('');
     return `<p><a href="#/community" class="icon-link" data-icon="arrow_back">All shared teams</a></p>
       <section class="panel wide"><div class="panel-heading"><h2>${esc(t.name)}</h2><span>@${esc(t.username)} · ${when(t.created_at)}${t.format === 'doubles' ? ' · Doubles' : ''}${t.game_version ? ` · Elite Redux ${esc(t.game_version)}` : ''}</span></div>
         ${t.description ? `<p>${paragraphs(t.description)}</p>` : ''}
         <div class="community-actions">${stars(t.avg_stars, t.ratings)}${rate}</div>
-        <div class="actions-inline"><button type="button" class="primary" id="cm-import" data-icon="library_add">Copy to my teams</button><button type="button" id="cm-card" data-icon="share">Share as image</button><button type="button" id="cm-link" data-icon="link">Copy link</button>${own ? '<button type="button" class="danger" id="cm-delete-team" data-icon="delete">Delete team</button>' : session ? '<button type="button" id="cm-report-team" data-icon="flag">Report</button>' : ''}</div>
+        <div class="actions-inline"><button type="button" class="primary" id="cm-import" data-icon="library_add">Copy to my teams</button><button type="button" id="cm-card" data-icon="share">Share as image</button><button type="button" id="cm-link" data-icon="link">Copy link</button>${own ? '<button type="button" class="danger" id="cm-delete-team" data-icon="delete">Delete team</button>' : session ? `<button type="button" id="cm-report-team" data-icon="flag">Report</button>${isMod ? '<button type="button" class="danger" id="cm-delete-team" data-icon="gavel">Delete as moderator</button>' : ''}` : ''}</div>
       </section>
       <div class="trainer-sets">${sets.map(setHtml).join('')}</div>
       ${sets.length < (t.sets?.length || 0) ? '<p class="field-help">Some Pokémon on this team don’t exist in the game version you’ve chosen, so they aren’t shown.</p>' : ''}
@@ -406,6 +429,60 @@
         ${d.comments.length ? `<ul class="comment-list">${comments}</ul>` : '<p class="field-help">No comments yet.</p>'}
         ${session && profile ? `<form id="cm-comment" class="auth-form"><label>Add a comment<textarea name="body" rows="3" maxlength="1000" required></textarea></label><button type="submit" class="primary" data-icon="check">Post comment</button></form>` : session ? '<p class="field-help">Choose a community name to comment.</p>' : ''}
       </section>`;
+  }
+
+  // ---- Moderation (moderators only; the database refuses everyone else) -------------------
+  const mod = { reports: null, log: null, loading: false, error: '' };
+  async function loadModeration() {
+    mod.loading = true;
+    try {
+      const [r, l] = await Promise.all([
+        rest(
+          'reports?select=id,reason,created_at,team_id,comment_id,profiles(username),teams(id,name),comments(id,body,team_id)&order=created_at.desc&limit=100',
+        ),
+        rest(
+          'mod_log?select=action,target_type,detail,created_at,profiles(username)&order=id.desc&limit=30',
+        ),
+      ]);
+      mod.reports = r.data || [];
+      mod.log = l.data || [];
+      mod.error = '';
+    } catch (e) {
+      mod.error = e.message;
+    } finally {
+      mod.loading = false;
+      if (G.current()?.route === 'community') G.render();
+    }
+  }
+  function moderationView() {
+    if (!session) return signInView();
+    if (!isMod) return empty('Moderation is only for moderators.');
+    if (!mod.reports && !mod.loading && !mod.error) loadModeration();
+    if (mod.error) return `<p class="notice warning">${esc(mod.error)}</p>`;
+    if (!mod.reports) return '<p class="field-help">Loading reports…</p>';
+    const rows = mod.reports
+      .map(r => {
+        const target = r.comments
+          ? `Comment on <a href="#/community/${esc(r.comments.team_id)}">a team</a>: “${esc(r.comments.body.slice(0, 200))}”`
+          : r.teams
+            ? `Team <a href="#/community/${esc(r.teams.id)}">${esc(r.teams.name)}</a>`
+            : 'Already deleted';
+        const del = r.comments
+          ? `<button type="button" class="danger" data-mod-del="comments" data-id="${esc(r.comments.id)}" data-icon="gavel">Remove comment</button>`
+          : r.teams
+            ? `<button type="button" class="danger" data-mod-del="teams" data-id="${esc(r.teams.id)}" data-icon="gavel">Remove team</button>`
+            : '';
+        return `<li><div class="comment-head"><b>@${esc(r.profiles?.username || 'someone')}</b><small>${when(r.created_at)}</small></div><p>${target}</p><p class="field-help">Reason: ${esc(r.reason)}</p><div class="actions-inline">${del}<button type="button" data-mod-dismiss="${esc(r.id)}" data-icon="check">Dismiss report</button></div></li>`;
+      })
+      .join('');
+    const log = (mod.log || [])
+      .map(
+        l =>
+          `<li><b>@${esc(l.profiles?.username || 'moderator')}</b> ${esc(l.action)} ${esc(l.target_type)}${l.detail?.name ? ` “${esc(l.detail.name)}”` : l.detail?.body ? ` “${esc(String(l.detail.body).slice(0, 80))}”` : l.detail?.reason ? ` (${esc(l.detail.reason)})` : ''} <small>${when(l.created_at)}</small></li>`,
+      )
+      .join('');
+    return `<section class="panel wide"><div class="panel-heading"><h2>Open reports</h2><span>${mod.reports.length}</span></div>${rows ? `<ul class="comment-list">${rows}</ul>` : '<p class="field-help">No open reports.</p>'}</section>
+      <section class="panel wide"><div class="panel-heading"><h2>Moderation log</h2><span>Last 30 actions</span></div>${log ? `<ul class="mod-log">${log}</ul>` : '<p class="field-help">Nothing yet.</p>'}<p class="field-help">Every moderator removal and dismissed report is recorded here automatically. Add or remove moderators in the Supabase dashboard.</p></section>`;
   }
 
   function shareView() {
@@ -431,6 +508,7 @@
     else if (id === 'signin') body = session ? feedView() : signInView();
     else if (id === 'account') body = accountView();
     else if (id === 'share') body = shareView();
+    else if (id === 'moderation') body = moderationView();
     else if (id) body = detailView(id);
     else body = feedView();
     return page('Community', intro, `${accountBar()}${body}`);
@@ -537,6 +615,7 @@
             headers: { Prefer: 'return=minimal' },
           });
         profile = { username };
+        syncHeader();
         st.key = '';
         notify(`You’re @${username}.`);
         G.render();
@@ -701,6 +780,40 @@
         }),
       );
     }
+    // Moderation
+    view.querySelectorAll('[data-mod-del]').forEach(b =>
+      b.addEventListener('click', () => {
+        const kind = b.dataset.modDel === 'teams' ? 'teams' : 'comments';
+        if (
+          !confirm(
+            `Remove this ${kind === 'teams' ? 'team' : 'comment'} for everyone? This is logged.`,
+          )
+        )
+          return;
+        busy(b, async () => {
+          await rest(`${kind}?id=eq.${b.dataset.id}`, {
+            method: 'DELETE',
+            headers: { Prefer: 'return=minimal' },
+          });
+          st.key = '';
+          st.detail.clear();
+          notify('Removed.');
+          await loadModeration();
+        });
+      }),
+    );
+    view.querySelectorAll('[data-mod-dismiss]').forEach(b =>
+      b.addEventListener('click', () =>
+        busy(b, async () => {
+          await rest(`reports?id=eq.${b.dataset.modDismiss}`, {
+            method: 'DELETE',
+            headers: { Prefer: 'return=minimal' },
+          });
+          notify('Report dismissed.');
+          await loadModeration();
+        }),
+      ),
+    );
     // Share
     $('cm-share')?.addEventListener('submit', e => {
       e.preventDefault();
