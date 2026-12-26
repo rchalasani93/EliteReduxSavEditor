@@ -14,6 +14,13 @@
     <meta name="theme-color" content="#f3eee3" />
     <script>
       // Apply the saved theme before the page draws, so it never flashes the other one.
+      // Never run inside another site's frame (clickjacking): hide and break out.
+      if (window.top !== window.self) {
+        document.documentElement.style.display = 'none';
+        try {
+          window.top.location.replace(window.location.href);
+        } catch {}
+      }
       try {
         const t = localStorage.getItem('er-theme');
         if (t === 'dark' || t === 'light') document.documentElement.dataset.theme = t;

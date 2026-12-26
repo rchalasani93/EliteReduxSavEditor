@@ -131,3 +131,16 @@ test('the sign-in return page clears tokens from the address', () => {
   assert.match(page, /location\.replace\(/);
   assert.match(page, /no-referrer/);
 });
+
+test('pages carry a hash-based Content Security Policy and refuse to be framed', () => {
+  const build = fs.readFileSync(path.join(__dirname, '../scripts/build.cjs'), 'utf8');
+  assert.match(build, /function withCsp/);
+  for (const page of ['index.html', 'play.html', 'auth.html'])
+    assert.match(build, new RegExp(`'${page.replace('.', '\\.')}'\\), withCsp\\(`));
+  assert.match(build, /object-src 'none'/);
+  assert.match(build, /base-uri 'none'/);
+  assert.doesNotMatch(build, /'unsafe-eval'/);
+  assert.doesNotMatch(build, /script-src[^`]*'unsafe-inline'/);
+  for (const page of ['index.html', 'play.html'])
+    assert.match(src(page), /window\.top !== window\.self/);
+});

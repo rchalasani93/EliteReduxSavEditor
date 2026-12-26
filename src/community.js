@@ -23,6 +23,20 @@
     HANDOFF = 'er-auth-handoff',
     RETURN = 'er-auth-return';
   const PAGE_SIZE = 20;
+  // Supabase's password policy for this project: 8+ characters with a lower-case letter, an
+  // upper-case letter, a number and a symbol. Checked here too, so people see why before sending.
+  const PASSWORD_RULE =
+    'At least 8 characters, with an upper-case letter, a lower-case letter, a number and a symbol.';
+  const passwordProblem = pw =>
+    pw.length < 8 ||
+    !/[a-z]/.test(pw) ||
+    !/[A-Z]/.test(pw) ||
+    !/[0-9]/.test(pw) ||
+    !/[^A-Za-z0-9]/.test(pw)
+      ? PASSWORD_RULE
+      : pw.length > 72
+        ? 'Passwords can be up to 72 characters.'
+        : '';
   const authPage = () => new URL('auth.html', location.href.split('#')[0]).href;
   const ls = {
     get: k => {
@@ -105,6 +119,7 @@
     return { data, res };
   }
   function friendly(msg) {
+    if (/Password should/i.test(msg)) return PASSWORD_RULE;
     if (/Invalid login credentials/i.test(msg))
       return 'That email and password don’t match an account.';
     if (/Email not confirmed/i.test(msg))
@@ -327,7 +342,7 @@
       <form id="cm-auth" class="auth-form" novalidate>
         <label>Email<input type="email" name="email" autocomplete="email" required maxlength="254"></label>
         ${mode !== 'forgot' ? `<label>Password<input type="password" name="password" autocomplete="${mode === 'signup' ? 'new-password' : 'current-password'}" required minlength="8" maxlength="72"></label>` : ''}
-        ${mode === 'signup' ? '<p class="field-help">At least 8 characters. We’ll email you a link to confirm the address.</p>' : ''}
+        ${mode === 'signup' ? `<p class="field-help">${PASSWORD_RULE}</p>` : ''}
         <label class="check"><input type="checkbox" name="keep"${keep() ? ' checked' : ''}> Keep me signed in on this device</label>
         <button type="submit" class="primary" data-icon="${mode === 'forgot' ? 'link' : 'check'}">${mode === 'signin' ? 'Sign in' : mode === 'signup' ? 'Create account' : 'Email me a reset link'}</button>
       </form>
@@ -570,7 +585,9 @@
           return G.render();
         }
         const password = f.password.value;
-        if (password.length < 8) throw new Error('Passwords are at least 8 characters.');
+        if (st.authMode === 'signup' && passwordProblem(password))
+          throw new Error(passwordProblem(password));
+        if (!password) throw new Error('Enter your password.');
         if (st.authMode === 'signup') {
           const { data } = await authApi(`signup?redirect_to=${encodeURIComponent(authPage())}`, {
             method: 'POST',
@@ -624,7 +641,7 @@
     $('cm-newpass')?.addEventListener('submit', e => {
       e.preventDefault();
       const password = e.currentTarget.elements.password.value;
-      if (password.length < 8) return notify('Passwords are at least 8 characters.', true);
+      if (passwordProblem(password)) return notify(passwordProblem(password), true);
       busy(e.submitter, async () => {
         await authApi('user', { method: 'PUT', body: { password } });
         recovery = false;

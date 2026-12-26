@@ -15,6 +15,58 @@ function compactIcons(text) {
   }
   return JSON.stringify(icons);
 }
+// Content Security Policy, set in the page (GitHub Pages can't send headers). Inline scripts are
+// allowed by their SHA-256 hash, so a script injected into the page would not run. JSON and
+// text/plain script blocks are data and need no hash.
+const SUPABASE = 'https://zzbtwrqwqidivqolshhg.supabase.co';
+const ANALYTICS = [
+  'https://www.googletagmanager.com',
+  'https://*.google-analytics.com',
+  'https://*.analytics.google.com',
+];
+function withCsp(
+  page,
+  { connect = [], scriptHosts = [], images = [], wasm = false, strict = false } = {},
+) {
+  const hashes = [];
+  for (const m of page.matchAll(/<script(\s[^>]*)?>([\s\S]*?)<\/script>/g)) {
+    const attrs = m[1] || '';
+    if (
+      /\ssrc=/.test(attrs) ||
+      /type="(application\/json|application\/ld\+json|text\/plain)"/.test(attrs)
+    )
+      continue;
+    hashes.push(`'sha256-${createHash('sha256').update(m[2]).digest('base64')}'`);
+  }
+  const policy = strict
+    ? [
+        `default-src 'none'`,
+        `script-src ${hashes.join(' ')}`,
+        `style-src 'unsafe-inline'`,
+        `base-uri 'none'`,
+        `form-action 'none'`,
+      ]
+    : [
+        `default-src 'self'`,
+        `script-src 'self' ${hashes.join(' ')}${wasm ? " 'wasm-unsafe-eval'" : ''}${scriptHosts.length ? ' ' + scriptHosts.join(' ') : ''}`,
+        `style-src 'self' 'unsafe-inline'`,
+        `img-src 'self' data: blob:${images.length ? ' ' + images.join(' ') : ''}`,
+        `connect-src 'self'${connect.length ? ' ' + connect.join(' ') : ''}`,
+        `worker-src 'self' blob:`,
+        `manifest-src 'self'`,
+        `object-src 'none'`,
+        `base-uri 'none'`,
+        `form-action 'self'`,
+        `frame-src 'none'`,
+      ];
+  const meta = `<meta http-equiv="Content-Security-Policy" content="${policy.join('; ')}" />`;
+  return page.replace('<meta charset="utf-8" />', `<meta charset="utf-8" />\n    ${meta}`);
+}
+const MAIN_CSP = {
+  connect: [SUPABASE, ...ANALYTICS],
+  scriptHosts: ['https://www.googletagmanager.com'],
+  images: ANALYTICS,
+};
 const icons = compactIcons(fs.readFileSync(path.join(root, 'src/icons.json'), 'utf8'));
 let html = fs.readFileSync(path.join(root, 'src/index.html'), 'utf8');
 for (const [marker, file] of [
@@ -149,9 +201,9 @@ if (dev)
       '<title>Play-test (dev) · Redux Save Studio</title>',
     )
     .replace('<body class="play-page">', '<body class="play-page dev-build">');
-fs.writeFileSync(path.join(dist, 'play.html'), play);
+fs.writeFileSync(path.join(dist, 'play.html'), withCsp(play, { wasm: true }));
 // Sign-in return page for the Community (email links and Discord/GitHub/Google).
-fs.copyFileSync(path.join(root, 'src/auth.html'), path.join(dist, 'auth.html'));
+fs.writeFileSync(path.join(dist, 'auth.html'), withCsp(read('src/auth.html'), { strict: true }));
 const emu = path.join(dist, 'emu');
 fs.mkdirSync(emu, { recursive: true });
 for (const f of ['mgba.js', 'mgba.wasm', 'mgba.data', 'mgba.wrapper.js', 'LICENSE.txt'])
@@ -168,7 +220,7 @@ fs.writeFileSync(
     .replace('__VERSION__', swVersion)
     .replace('__FILES__', JSON.stringify(precache)),
 );
-fs.writeFileSync(path.join(dist, 'index.html'), hosted);
+fs.writeFileSync(path.join(dist, 'index.html'), withCsp(hosted, MAIN_CSP));
 // Production gets a sitemap for Google Search Console. The /dev/ preview is noindex, so it has none.
 const sitemap = path.join(dist, 'sitemap.xml');
 if (process.env.ER_CHANNEL === 'dev') fs.rmSync(sitemap, { force: true });
@@ -179,7 +231,7 @@ else
   );
 fs.writeFileSync(path.join(dist, iconsFile), icons);
 fs.writeFileSync(path.join(dist, guideFile), guide);
-fs.writeFileSync(path.join(root, 'Redux Save Studio.html'), standalone);
+fs.writeFileSync(path.join(root, 'Redux Save Studio.html'), withCsp(standalone, MAIN_CSP));
 const kb = text => Math.round(Buffer.byteLength(text) / 1024);
 console.log(
   `Built the editor: site page ${kb(hosted)} KB + sprites ${kb(icons)} KB (${iconsFile}) + guide data ${kb(guide)} KB (${guideFile}); standalone file ${kb(standalone)} KB.`,
