@@ -34,6 +34,33 @@ self.addEventListener('activate', e => {
   );
 });
 
+// The Play-test page and the emulator files it loads get the headers that make the page
+// cross-origin isolated (needed for SharedArrayBuffer). Nothing else on the site gets them.
+const isPlay = url =>
+  url.pathname === new URL('play.html', scope).pathname ||
+  url.pathname.startsWith(new URL('emu/', scope).pathname);
+function isolate(res) {
+  if (!res || res.type === 'opaque' || res.type === 'opaqueredirect' || res.status === 0)
+    return res;
+  const headers = new Headers(res.headers);
+  headers.set('Cross-Origin-Opener-Policy', 'same-origin');
+  headers.set('Cross-Origin-Embedder-Policy', 'require-corp');
+  headers.set('Cross-Origin-Resource-Policy', 'same-origin');
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+}
+// Network first (so updates arrive), cached copy offline.
+async function playFetch(req) {
+  const cache = await caches.open(CACHE);
+  try {
+    const res = await fetch(req);
+    if (res.ok) cache.put(req, res.clone());
+    return isolate(res);
+  } catch {
+    const hit = await cache.match(req, { ignoreSearch: true });
+    return hit ? isolate(hit) : Response.error();
+  }
+}
+
 async function receiveShare(request) {
   try {
     const form = await request.formData();
@@ -65,6 +92,10 @@ self.addEventListener('fetch', e => {
     return;
   }
   if (req.method !== 'GET') return;
+  if (isPlay(url)) {
+    e.respondWith(playFetch(req));
+    return;
+  }
   if (req.mode === 'navigate') {
     e.respondWith(
       fetch(req)

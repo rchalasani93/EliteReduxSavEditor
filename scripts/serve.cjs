@@ -31,7 +31,14 @@ http
         '.webmanifest': 'application/manifest+json',
         '.png': 'image/png',
         '.xml': 'application/xml',
+        '.wasm': 'application/wasm',
+        '.txt': 'text/plain; charset=utf-8',
       };
+      // The Play-test page needs cross-origin isolation (the live site's service worker adds it).
+      if (/\/play\.html$|\/emu\//.test(file.replace(/\\/g, '/'))) {
+        res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+        res.setHeader('Cross-Origin-Embedder-Policy', 'require-corp');
+      }
       res.setHeader('Content-Type', types[path.extname(file)] || 'application/octet-stream');
       res.setHeader('Cache-Control', 'no-store');
       res.end(data);

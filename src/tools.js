@@ -362,6 +362,7 @@
         <button type="button" id="team-random">Random team</button>
         <button type="button" id="team-copy-link"${t.sets.length ? '' : ' disabled'}>Copy share link</button>
         <button type="button" id="team-copy-text"${t.sets.length ? '' : ' disabled'}>Copy as text</button>
+        <button type="button" id="team-card"${t.sets.length ? '' : ' disabled'}>Share as image</button>
         <button type="button" id="team-paste">Paste a team</button>
         <button type="button" id="team-from-save">Bring in my party</button>
         <button type="button" id="team-to-save" class="primary"${t.sets.length ? '' : ' disabled'}>Put in my save</button>
@@ -507,6 +508,13 @@
       editing = null;
       saveTeams();
       redraw();
+    });
+    $('team-card').addEventListener('click', () => {
+      const sets = t.sets.map(s => ({
+        ...s,
+        ability: s.ability ?? speciesOf(s.species)?.abilities[s.abilitySlot || 0],
+      }));
+      window.ERTeamCard.open(sets, { title: t.name });
     });
     $('team-copy-link').addEventListener('click', () => {
       const url = `${location.origin}${location.pathname}#/team?t=${encodeTeam(t)}`;
@@ -959,6 +967,16 @@
     [16, 23, 36, 45, 50, 55, 60, 70, 80, 100],
   ];
   const STATES = { alive: 'Alive', fainted: 'Fainted', boxed: 'In the PC', missed: 'Missed' };
+  // Nuzlocke rules the check can test against the open save. On by default: the core rules.
+  const RULES = [
+    ['firstOnly', 'One Pokémon per area', 'Only the first encounter in each area is kept.', true],
+    ['dupes', 'Dupes clause', 'No two encounters from the same evolution family.', true],
+    ['fainted', 'Fainted means gone', 'A Pokémon marked fainted is not in the party.', true],
+    ['cap', 'Level caps', 'No party Pokémon above the current level cap.', true],
+    ['setMode', 'Set battle style', 'The game’s battle style option is on Set.', false],
+    ['noHeld', 'No held items', 'Party Pokémon hold nothing.', false],
+    ['nicknames', 'Nickname everything', 'Every Pokémon you keep has a nickname.', false],
+  ];
   let runs = load('er-runs', null);
   const cleanRun = r => ({
     name: typeof r?.name === 'string' ? r.name.slice(0, 40) : 'My run',
@@ -967,6 +985,9 @@
     caps: int(r?.caps, 0, 3, 2),
     badges: int(r?.badges, 0, 9, 0),
     party: (Array.isArray(r?.party) ? r.party : []).filter(a => typeof a === 'string').slice(0, 6),
+    rules: Object.fromEntries(
+      RULES.map(([k, , , on]) => [k, typeof r?.rules?.[k] === 'boolean' ? r.rules[k] : on]),
+    ),
     encounters: Object.fromEntries(
       Object.entries(r?.encounters && typeof r.encounters === 'object' ? r.encounters : {})
         .filter(
@@ -1004,6 +1025,114 @@
     }
     return [...ids].map(speciesOf).filter(Boolean);
   }
+  // Evolution family root of a species, for the dupes clause.
+  let parents = null;
+  function familyOf(id) {
+    if (!parents) {
+      parents = new Map();
+      for (const sp of Object.values(cat().species))
+        for (const e of sp.evolves || []) if (!parents.has(e)) parents.set(e, sp.id);
+    }
+    let x = id,
+      n = 0;
+    while (parents.has(x) && n++ < 6) x = parents.get(x);
+    return x;
+  }
+  // Each enabled rule: { rule, ok, notes: [text] }. Rules that need the save say so.
+  function ruleCheck(r) {
+    const t = app().trainer();
+    const party = app().partySets(),
+      boxed = app().boxSets();
+    const cap = r.caps === 3 ? 100 : CAPS[r.caps][Math.min(9, r.badges)];
+    const name = m => m.nickname || speciesOf(m.species)?.name || '?';
+    const sections = G.data()?.sections || [];
+    const out = [];
+    for (const [key, label, help] of RULES) {
+      if (!r.rules[key]) continue;
+      const notes = [];
+      let needsSave = false;
+      if (key === 'dupes') {
+        const seen = new Map();
+        for (const [area, e] of Object.entries(r.encounters)) {
+          if (!e.species) continue;
+          const f = familyOf(e.species);
+          if (seen.has(f))
+            notes.push(
+              `${speciesOf(e.species).name} (${area}) is the same family as ${speciesOf(seen.get(f)[1]).name} (${seen.get(f)[0]}).`,
+            );
+          else seen.set(f, [area, e.species]);
+        }
+      } else if (!t) needsSave = true;
+      else if (key === 'firstOnly') {
+        for (const m of [...party, ...boxed]) {
+          const area = ROUTE_ORDER.find(a => (sections[m.metLocation] || '').startsWith(a));
+          const e = area && r.encounters[area];
+          if (e && e.species && familyOf(e.species) !== familyOf(m.species))
+            notes.push(
+              `${name(m)} was caught in ${area}, where the run’s encounter is ${speciesOf(e.species).name}.`,
+            );
+        }
+      } else if (key === 'fainted') {
+        for (const [area, e] of Object.entries(r.encounters)) {
+          if (e.state !== 'fainted' || !e.species) continue;
+          const hit = party.find(
+            m =>
+              familyOf(m.species) === familyOf(e.species) &&
+              (!e.nickname || (m.nickname || '').toLowerCase() === e.nickname.toLowerCase()),
+          );
+          if (hit) notes.push(`${name(hit)} (${area}) is marked fainted but is in the party.`);
+        }
+      } else if (key === 'cap') {
+        for (const m of party)
+          if (m.level > cap) notes.push(`${name(m)} is level ${m.level}; the cap is ${cap}.`);
+      } else if (key === 'setMode') {
+        if (!t.options.battleStyle)
+          notes.push('Battle style is on Shift. Change it in Game settings.');
+      } else if (key === 'noHeld') {
+        for (const m of party)
+          if (m.item) notes.push(`${name(m)} holds ${cat().items[m.item]?.name || 'an item'}.`);
+      } else if (key === 'nicknames') {
+        for (const m of [...party, ...boxed]) {
+          const sp = speciesOf(m.species)?.name || '';
+          if (!m.nickname || m.nickname.toLowerCase() === sp.toLowerCase().slice(0, 12))
+            notes.push(`${sp} has no nickname.`);
+        }
+      }
+      out.push({ key, label, help, needsSave, ok: !needsSave && !notes.length, notes });
+    }
+    return out;
+  }
+  let rulePickOpen = false;
+  function rulesPanel(r) {
+    const results = ruleCheck(r);
+    const broken = results.filter(x => !x.ok && !x.needsSave).length;
+    const status = x =>
+      x.needsSave
+        ? `<span class="rule-state">${ERIcons.svg('info')}Open your save to check</span>`
+        : x.ok
+          ? `<span class="rule-state ok">${ERIcons.svg('check_circle')}Kept</span>`
+          : `<span class="rule-state bad">${ERIcons.svg('warning')}${x.notes.length} to look at</span>`;
+    return `<section class="panel wide" id="rule-check"><div class="panel-heading"><h2>Rule check</h2><span>${app().hasSave() ? (broken ? `${broken} rule${broken === 1 ? '' : 's'} broken` : 'All rules kept') : 'Uses your open save'}</span></div>
+      <ul class="rule-list">${
+        results
+          .map(
+            x =>
+              `<li class="${x.ok ? 'ok' : x.needsSave ? '' : 'bad'}"><div><b>${esc(x.label)}</b>${status(x)}</div>${
+                x.notes.length
+                  ? `<ul class="rule-notes">${x.notes
+                      .slice(0, 8)
+                      .map(n => `<li>${esc(n)}</li>`)
+                      .join(
+                        '',
+                      )}${x.notes.length > 8 ? `<li>…and ${x.notes.length - 8} more.</li>` : ''}</ul>`
+                  : `<small>${esc(x.help)}</small>`
+              }</li>`,
+          )
+          .join('') || '<li><small>No rules switched on.</small></li>'
+      }</ul>
+      <details class="rule-pick"${rulePickOpen ? ' open' : ''}><summary>Choose the rules</summary><form id="run-rules" class="rule-toggles">${RULES.map(([k, label, help]) => `<label class="check"><input type="checkbox" name="${k}"${r.rules[k] ? ' checked' : ''}> <span><b>${esc(label)}</b><small>${esc(help)}</small></span></label>`).join('')}</form></details>
+      <p class="field-help">Checked against your run’s encounters and the open save. The game doesn’t record which Pokémon fainted, so “Fainted means gone” uses what you marked here. Gift Pokémon and eggs count towards the area they were received in.</p></section>`;
+  }
   function runRender() {
     datalists();
     const r = run();
@@ -1038,7 +1167,8 @@
         boss && bossTeam
           ? `<h3>Next: ${esc(nextGym)} <small>${esc(d.maps[boss.map] || '')}</small></h3><div class="mon-chips">${bossTeam.map(p => `<a href="#/trainers/${boss.id}?d=${r.difficulty}">${icon(speciesOf(p[0]))}<span>${esc(speciesOf(p[0]).name)}</span></a>`).join('')}</div><p class="field-help"><a href="#/trainers/${boss.id}?d=${r.difficulty}">See their sets</a> · level cap ${cap} until then.</p>`
           : ''
-      }</section>
+      }<p class="field-help"><a href="#/catch" class="icon-link" data-icon="explore">What can I catch now?</a></p></section>
+      ${rulesPanel(r)}
       <section class="panel wide"><div class="panel-heading"><h2>Party</h2><span>${partyMons.length} of 6</span></div>${
         partyMons.length
           ? `<div class="mon-chips">${r.party
@@ -1096,6 +1226,14 @@
       runs.push(cleanRun({ name: `Run ${runs.length + 1}` }));
       runIndex = runs.length - 1;
       runArea = null;
+      saveRuns();
+      redraw();
+    });
+    view
+      .querySelector('.rule-pick')
+      ?.addEventListener('toggle', e => (rulePickOpen = e.currentTarget.open));
+    $('run-rules')?.addEventListener('change', e => {
+      r.rules[e.target.name] = e.target.checked;
       saveRuns();
       redraw();
     });
@@ -1197,4 +1335,7 @@
     }
   }
   G.register('run', { title: () => 'Run tracker', render: runRender, bind: runBind });
+  // For Catch now: the active run and the story order of areas.
+  G.runInfo = () => ({ name: run().name, badges: run().badges, encounters: run().encounters });
+  G.routeOrder = ROUTE_ORDER;
 })();

@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="robots" content="noindex" />
+    <title>Play-test · Redux Save Studio</title>
+    <meta name="description" content="Play your edited Elite Redux save in the browser with your own ROM, then bring the in-game save back to the editor." />
+    <meta name="theme-color" content="#f3eee3" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <script>
+      try {
+        const t = localStorage.getItem('er-theme');
+        if (t === 'dark' || t === 'light') document.documentElement.dataset.theme = t;
+      } catch {}
+    </script>
+    <style>
+      /* STYLES */
+    </style>
+  </head>
+  <body class="play-page">
+    <header class="play-top">
+      <a class="button-like" href="./" id="back-link" data-icon="arrow_back">Back to the editor</a>
+      <h1>Play-test</h1>
+      <span class="play-status" id="play-status" role="status"></span>
+    </header>
+    <main class="play-main">
+      <section class="panel play-setup" id="setup">
+        <h2>Play your edited save</h2>
+        <p>
+          Runs Elite Redux in this browser with the mGBA emulator, so you can check your changes
+          before copying the save to your emulator. Your ROM and save stay on this device.
+        </p>
+        <ol class="play-steps">
+          <li id="step-save">
+            <div>
+              <b>Save</b>
+              <span id="save-info">Checking for the save you were editing…</span>
+            </div>
+            <label class="button-like" data-icon="folder_open"
+              >Choose another save<input type="file" id="save-input" accept=".sav,.srm" hidden
+            /></label>
+          </li>
+          <li id="step-rom">
+            <div>
+              <b>Your Elite Redux ROM</b>
+              <span id="rom-info">Choose the .gba file you play.</span>
+            </div>
+            <label class="button-like" data-icon="folder_open"
+              >Choose ROM<input type="file" id="rom-input" accept=".gba" hidden
+            /></label>
+          </li>
+        </ol>
+        <label class="check"><input type="checkbox" id="remember-rom" /> Remember this ROM on this device</label>
+        <p class="field-help">
+          Remembering keeps the ROM in this browser's storage so you don't have to pick it next
+          time. Forget it here at any time. Nothing is uploaded.
+        </p>
+        <div class="actions-inline">
+          <button type="button" class="primary" id="start-button" data-icon="play_arrow" disabled>Start playing</button>
+          <button type="button" id="forget-rom" data-icon="delete" hidden>Forget the remembered ROM</button>
+        </div>
+        <p class="play-unsupported" id="unsupported" hidden></p>
+      </section>
+
+      <section class="play-stage" id="stage" hidden>
+        <div class="screen-wrap" id="screen-wrap">
+          <canvas id="screen" width="240" height="160" aria-label="Game screen" tabindex="0"></canvas>
+        </div>
+        <div class="play-bar" role="toolbar" aria-label="Emulator">
+          <button type="button" id="pause-button" data-icon="pause">Pause</button>
+          <button type="button" id="ff-button" data-icon="fast_forward" aria-pressed="false">Fast forward</button>
+          <button type="button" id="mute-button" data-icon="volume_up" aria-pressed="false">Sound on</button>
+          <button type="button" id="full-button" data-icon="fullscreen">Full screen</button>
+          <button type="button" id="restart-button" data-icon="restart_alt">Restart</button>
+          <button type="button" class="primary" id="bring-back" data-icon="check">Bring the game's save back</button>
+        </div>
+        <div class="pad" id="pad" aria-hidden="true">
+          <div class="pad-shoulders"><button data-key="l">L</button><button data-key="r">R</button></div>
+          <div class="pad-main">
+            <div class="dpad">
+              <button data-key="up" class="up" aria-label="Up" data-icon="keyboard_arrow_up"></button>
+              <button data-key="left" class="left" aria-label="Left" data-icon="chevron_left"></button>
+              <button data-key="right" class="right" aria-label="Right" data-icon="chevron_right"></button>
+              <button data-key="down" class="down" aria-label="Down" data-icon="keyboard_arrow_down"></button>
+            </div>
+            <div class="ab"><button data-key="b" class="b">B</button><button data-key="a" class="a">A</button></div>
+          </div>
+          <div class="pad-meta"><button data-key="select">Select</button><button data-key="start">Start</button></div>
+        </div>
+        <details class="keys">
+          <summary>Keyboard controls</summary>
+          <dl>
+            <dt>Arrow keys</dt><dd>Move</dd>
+            <dt>X</dt><dd>A</dd>
+            <dt>Z</dt><dd>B</dd>
+            <dt>A / S</dt><dd>L / R</dd>
+            <dt>Enter</dt><dd>Start</dd>
+            <dt>Backspace</dt><dd>Select</dd>
+          </dl>
+          <p class="field-help">Save in the game as usual (Start, Save). Then use “Bring the game's save back” to open it in the editor.</p>
+        </details>
+      </section>
+    </main>
+    <footer class="play-foot">
+      <p>
+        Emulation by <a href="https://mgba.io" target="_blank" rel="noopener">mGBA</a> (Mozilla Public
+        License 2.0, <a href="emu/LICENSE.txt">licence</a>), compiled to WebAssembly.
+      </p>
+    </footer>
+    <script id="material-icons" type="application/json">
+      /* MATERIAL_ICONS */
+    </script>
+    <script>
+      /* MICONS */
+    </script>
+    <script type="module">
+      /* PLAY */
+    </script>
+  </body>
+</html>

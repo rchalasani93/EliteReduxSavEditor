@@ -1,0 +1,109 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const src = f => fs.readFileSync(path.join(__dirname, '../src', f), 'utf8');
+
+test('every Material icon the site asks for is in material-icons.json', () => {
+  const icons = JSON.parse(src('material-icons.json'));
+  const names = new Set();
+  const micons = src('micons.js');
+  for (const m of micons.matchAll(/\/, '([a-z_]+)'\],/g)) names.add(m[1]);
+  for (const m of micons.matchAll(/: '([a-z_]+)',/g)) names.add(m[1]);
+  for (const f of fs
+    .readdirSync(path.join(__dirname, '../src'))
+    .filter(f => /\.(js|html)$/.test(f))) {
+    const text = src(f);
+    for (const m of text.matchAll(/data-icon="([a-z_]+)"/g)) if (m[1] !== 'none') names.add(m[1]);
+    for (const m of text.matchAll(/ERIcons\.svg\('([a-z_]+)'\)/g)) names.add(m[1]);
+  }
+  names.delete('none');
+  assert.ok(names.size > 40, `found ${names.size} icon names`);
+  for (const n of names) assert.ok(icons[n], `missing icon ${n}`);
+  for (const d of Object.values(icons)) assert.match(d, /^[MmLlHhVvCcSsQqTtAaZz0-9.,\-\s]+$/);
+});
+
+test('the service worker isolates only the Play page and emulator files', () => {
+  const sw = src('sw.js');
+  assert.match(sw, /Cross-Origin-Opener-Policy', 'same-origin'/);
+  assert.match(sw, /Cross-Origin-Embedder-Policy', 'require-corp'/);
+  assert.match(sw, /play\.html/);
+  assert.match(sw, /'emu\/'/);
+  // The main page keeps its normal headers (analytics and links are unaffected).
+  assert.doesNotMatch(sw.split('function isolate')[0], /Embedder-Policy/);
+});
+
+test('the bundled emulator files are intact', () => {
+  const dir = path.join(__dirname, '../vendor/mgba');
+  const wasm = fs.readFileSync(path.join(dir, 'mgba.wasm'));
+  assert.deepEqual([...wasm.subarray(0, 4)], [0x00, 0x61, 0x73, 0x6d]);
+  assert.match(fs.readFileSync(path.join(dir, 'mgba.wrapper.js'), 'utf8'), /mgba\.wasm/);
+  assert.match(
+    fs.readFileSync(path.join(dir, 'LICENSE.txt'), 'utf8'),
+    /Mozilla Public License Version 2\.0/,
+  );
+});
+
+// Runs catchnow.js against the real encounter data with a minimal guide around it.
+function catchPage(badges) {
+  const guide = JSON.parse(src('guide.json'));
+  const catalog = require('../src/catalog.json');
+  let view;
+  const tools = src('tools.js');
+  const order = JSON.parse(
+    `[${tools.split('const ROUTE_ORDER = [')[1].split('];')[0].replace(/'/g, '"').replace(/,\s*$/, '')}]`,
+  );
+  const window = {
+    ERGuide: {
+      register: (name, v) => (view = v),
+      data: () => guide,
+      routeOrder: order,
+      runInfo: () => ({ name: 'Run', badges, encounters: {} }),
+      render() {},
+      helpers: {
+        esc: s => String(s),
+        page: (h, intro, body) => body,
+        empty: t => `<p>${t}</p>`,
+        icon: () => '',
+        speciesOf: id => catalog.species[id],
+        notReady: () => '',
+      },
+    },
+    ERApp: {
+      trainer: () => ({ name: 'T', badges }),
+      dex: () => ({ caught: () => false, seen: () => false }),
+    },
+    ERIcons: { svg: () => '' },
+  };
+  vm.runInNewContext(src('catchnow.js'), { window, document: {}, setTimeout, clearTimeout });
+  return view.render();
+}
+
+test('Catch now opens areas by badges', () => {
+  const sections = html =>
+    Object.fromEntries(
+      html
+        .split(/<(?:section|details) class="panel wide">/)
+        .slice(1)
+        .map(part => {
+          const title = part.match(/<h2>([^<]+)<\/h2>/)[1];
+          return [title, [...part.matchAll(/<h3>([^<]+)<\/h3>/g)].map(m => m[1])];
+        }),
+    );
+  const start = sections(catchPage(0));
+  assert.ok(start['Open now'].includes('Route 101'));
+  assert.ok(!start['Open now'].includes('Route 119'));
+  assert.ok(start['Later in the story'].includes('Route 119'));
+  assert.ok(
+    start['Not sure when it opens'].some(
+      n => n.startsWith('Ember Path') || n.startsWith('Tree Stage'),
+    ),
+  );
+  const five = sections(catchPage(5));
+  assert.ok(five['Open now'].includes('Route 119'));
+  assert.ok(
+    five['After your next badge'].includes('Mossdeep City') ||
+      five['After your next badge'].some(n => n.startsWith('Route 124')),
+  );
+});

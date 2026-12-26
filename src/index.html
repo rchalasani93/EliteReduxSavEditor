@@ -60,7 +60,7 @@
         ><span class="brand-mark" aria-hidden="true">R</span
         ><span class="brand-text">Redux Save Studio<small id="brand-version">ELITE REDUX</small></span></a
       >
-      <div class="global-search" role="search">
+      <div class="global-search" role="search" aria-label="Search the site">
         <label for="global-search" class="sr-only">Search Pokémon, moves, abilities, items and trainers</label>
         <input
           id="global-search"
@@ -87,7 +87,7 @@
       ><a href="#/items" data-nav="items">Items</a><a href="#/trainers" data-nav="trainers">Trainers</a
       ><a href="#/team" data-nav="team">Team builder</a><a href="#/calc" data-nav="calc">Damage calc</a
       ><a href="#/run" data-nav="run">Run tracker</a><a href="#/prep" data-nav="prep">Boss prep</a
-      ><a href="#/history" data-nav="history">History</a><a href="#/more" data-nav="more">More</a>
+      ><a href="play.html" data-nav="play" id="play-link">Play</a><a href="#/more" data-nav="more">More</a>
     </nav>
     <main id="main">
       <section id="guide" class="guide" hidden aria-live="polite"></section>
@@ -202,18 +202,18 @@
           <div class="save-actions">
             <button id="open-button" class="quiet">Open another</button
             ><button id="backup-button" class="quiet">Original backup</button
-            ><button id="undo-button" class="icon-button" title="Undo (Ctrl+Z)" aria-label="Undo">
-              <span class="btn-icon" aria-hidden="true">↶</span
-              ><span class="btn-text">Undo</span></button
+            ><button id="undo-button" class="icon-button" title="Undo (Ctrl+Z)" aria-label="Undo" data-icon="undo">
+              <span class="btn-text">Undo</span></button
             ><button
               id="redo-button"
               class="icon-button"
               title="Redo (Ctrl+Shift+Z)"
               aria-label="Redo"
+              data-icon="redo"
             >
-              <span class="btn-icon" aria-hidden="true">↷</span
-              ><span class="btn-text">Redo</span></button
-            ><button id="export-button" class="primary">Export .sav</button>
+              <span class="btn-text">Redo</span></button
+            ><button id="saveback-button" class="primary" data-icon="save" hidden>Save to file</button
+            ><button id="export-button" class="primary" data-icon="download">Export .sav</button>
           </div>
         </div>
         <div id="health-banner" class="health-banner"></div>
@@ -422,6 +422,12 @@
     <script id="story-code">
       /* STORY */
     </script>
+    <script id="material-icons" type="application/json">
+      /* MATERIAL_ICONS */
+    </script>
+    <script id="micons-code">
+      /* MICONS */
+    </script>
     <script id="html-code">
       /* HTML */
     </script>
@@ -448,6 +454,12 @@
     </script>
     <script id="romtool-code">
       /* ROMTOOL */
+    </script>
+    <script id="teamcard-code">
+      /* TEAMCARD */
+    </script>
+    <script id="catchnow-code">
+      /* CATCHNOW */
     </script>
     <script id="community-code">
       /* COMMUNITY */

@@ -203,8 +203,11 @@
     document.querySelectorAll('[data-nav]').forEach(a => {
       const on = a.dataset.nav === name || (a.dataset.nav === 'more' && MORE.includes(name));
       a.classList.toggle('active', on);
-      if (on) a.setAttribute('aria-current', 'page');
-      else a.removeAttribute('aria-current');
+      if (on) {
+        a.setAttribute('aria-current', 'page');
+        if (a.parentElement.scrollWidth > a.parentElement.clientWidth)
+          a.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      } else a.removeAttribute('aria-current');
     });
     const same = current && current.route === name && current.id === r.id;
     current = { ...r, route: name };
@@ -219,12 +222,19 @@
       ? app()?.editorTitle?.() || document.title
       : `${views[name].title(r) || 'Guide'} · Elite Redux · Redux Save Studio`;
   }
-  const MORE = ['more', 'types', 'natures', 'compare', 'community', 'history', 'prep', 'rom'];
+  const MORE = ['more', 'types', 'natures', 'compare', 'community', 'history', 'rom', 'catch'];
   function render() {
     if (!current || current.route === 'save') return;
     const v = views[current.route];
     try {
       view.innerHTML = v.render(current);
+      // Wide tables scroll sideways; make them reachable and scrollable from the keyboard.
+      view.querySelectorAll('.table-wrap').forEach(t => {
+        if (t.scrollWidth <= t.clientWidth) return;
+        t.tabIndex = 0;
+        t.setAttribute('role', 'region');
+        t.setAttribute('aria-label', t.querySelector('caption, th')?.textContent.trim() || 'Table');
+      });
       view.querySelector('h1')?.setAttribute('tabindex', '-1');
       v.bind?.(current);
     } catch (e) {
@@ -626,7 +636,7 @@
       <header class="entry-head">${icon(s)}<div><p class="entry-num">#${String(s.dex || 0).padStart(4, '0')}${baseForm ? ` · form of ${speciesLink(baseForm)}` : ''}</p><h1>${esc(s.name)}</h1><div class="entry-types">${typeTags(s.types)}</div>${g.dex ? `<p class="dex-text">${esc(g.dex)}</p>` : ''}</div>
         <div class="entry-actions"><a class="button" href="#/compare?ids=${s.id}">Compare</a><button type="button" data-team-add="${s.id}">Add to team</button><a class="button" href="#/calc?a=${s.id}">Damage calc</a></div></header>
       <div class="entry-grid">
-        <section class="panel"><h2>Base stats</h2><table class="stats-table"><thead><tr><th>Stat</th><th class="num">Base</th><th></th><th class="num">Lv 100</th></tr></thead><tbody>${s.base
+        <section class="panel"><h2>Base stats</h2><table class="stats-table"><thead><tr><th>Stat</th><th class="num">Base</th><th><span class="sr-only">Bar</span></th><th class="num">Lv 100</th></tr></thead><tbody>${s.base
           .map(
             (v, i) =>
               `<tr><th scope="row">${STAT_LONG[i]}</th><td class="num strong">${v}</td><td>${statBar(v)}</td><td class="num muted">${ranges[i][0]}–${ranges[i][1]}</td></tr>`,
@@ -728,7 +738,7 @@
       return page(
         'Abilities',
         'Every ability and innate, what it does and who has it.',
-        `<form class="filter-bar" id="abil-filters" role="search"><label class="grow">Search names and effects<input type="search" name="q" value="${esc(abilFilter.q)}" placeholder="e.g. rain, contact, Levitate" autocomplete="off"></label></form><p class="result-count" aria-live="polite">${rows.length} abilities</p><div class="table-wrap">${moreList(
+        `<form class="filter-bar" id="abil-filters" role="search" aria-label="Filter abilities"><label class="grow">Search names and effects<input type="search" name="q" value="${esc(abilFilter.q)}" placeholder="e.g. rain, contact, Levitate" autocomplete="off"></label></form><p class="result-count" aria-live="polite">${rows.length} abilities</p><div class="table-wrap">${moreList(
           'abil',
           rows,
           a => {
@@ -784,7 +794,7 @@
       return page(
         'Moves',
         `${rows.length === Object.keys(cat().moves).length - 1 ? 'All' : rows.length} moves, with type, category, power, accuracy, priority and contact.`,
-        `<form class="filter-bar" id="move-filters" role="search">
+        `<form class="filter-bar" id="move-filters" role="search" aria-label="Filter moves">
           <label class="grow">Search<input type="search" name="q" value="${esc(f.q)}" placeholder="Name or effect" autocomplete="off"></label>
           <label>Type<select name="type"><option value="">Any</option>${typeOptions(f.type)}</select></label>
           <label>Category<select name="split"><option value="">Any</option>${SPLITS.map((s, i) => `<option value="${i}"${f.split === String(i) ? ' selected' : ''}>${s}</option>`).join('')}</select></label>
@@ -870,7 +880,7 @@
       return page(
         'Items',
         'Held items, berries, Mega Stones and everything else in the bag.',
-        `<form class="filter-bar" id="item-filters" role="search"><label class="grow">Search<input type="search" name="q" value="${esc(itemFilter.q)}" placeholder="Name or effect" autocomplete="off"></label><label>Pocket<select name="pocket"><option value="">Any</option>${pockets.map(p => `<option value="${esc(p)}"${itemFilter.pocket === p ? ' selected' : ''}>${esc(POCKETS[p] || p)}</option>`).join('')}</select></label></form>
+        `<form class="filter-bar" id="item-filters" role="search" aria-label="Filter items"><label class="grow">Search<input type="search" name="q" value="${esc(itemFilter.q)}" placeholder="Name or effect" autocomplete="off"></label><label>Pocket<select name="pocket"><option value="">Any</option>${pockets.map(p => `<option value="${esc(p)}"${itemFilter.pocket === p ? ' selected' : ''}>${esc(POCKETS[p] || p)}</option>`).join('')}</select></label></form>
         <p class="result-count" aria-live="polite">${rows.length} items</p>
         <div class="table-wrap">${
           rows.length
@@ -965,7 +975,7 @@
       let body = '';
       if (mons.length) {
         const best = i => Math.max(...mons.map(s => s.base[i]));
-        body = `<div class="table-wrap"><table class="data compare-table"><thead><tr><th></th>${mons.map(s => `<th><a class="evo-mon" href="${slug(s.id)}">${icon(s)}<span>${esc(s.name)}</span></a></th>`).join('')}</tr></thead><tbody>
+        body = `<div class="table-wrap"><table class="data compare-table"><thead><tr><th><span class="sr-only">Stat</span></th>${mons.map(s => `<th><a class="evo-mon" href="${slug(s.id)}">${icon(s)}<span>${esc(s.name)}</span></a></th>`).join('')}</tr></thead><tbody>
           <tr><th scope="row">Types</th>${mons.map(s => `<td>${typeTags(s.types)}</td>`).join('')}</tr>
           ${STAT_LONG.map((n, i) => `<tr><th scope="row">${n}</th>${mons.map(s => `<td class="${s.base[i] === best(i) && mons.length > 1 ? 'best' : ''}"><span class="num">${s.base[i]}</span>${statBar(s.base[i])}</td>`).join('')}</tr>`).join('')}
           <tr class="total"><th scope="row">Total</th>${mons.map(s => `<td class="num strong">${bst(s)}</td>`).join('')}</tr>
@@ -1002,9 +1012,14 @@
           'Two or three side by side: stats, abilities and matchups.',
         ],
         [
-          '#/prep',
-          'Boss prep',
-          'Your party against any trainer: who is faster, who KOs whom, and the best lead.',
+          '#/catch',
+          'Catch now',
+          'Wild Pokémon you can reach at your point in the story, with the ones you haven’t caught marked.',
+        ],
+        [
+          'play.html',
+          'Play-test',
+          'Play your edited save in the browser with your own ROM, then bring the in-game save back.',
         ],
         [
           '#/history',
@@ -1097,7 +1112,7 @@
       return page(
         'Trainers',
         `${data.trainers.length} trainers and their teams on Ace, Elite and Hell difficulty.`,
-        `${versionNote()}<form class="filter-bar" id="trainer-filters" role="search"><label class="grow">Search<input type="search" name="q" value="${esc(f.q)}" placeholder="Name, class, place or Pokémon" autocomplete="off"></label><label>Group<select name="group"><option value="">All trainers</option>${GROUPS.map(([k, l]) => `<option value="${k}"${f.group === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label><label class="check"><input type="checkbox" name="hell"${f.hell ? ' checked' : ''}> Has a Hell team</label><label class="check"><input type="checkbox" name="doubles"${f.doubles ? ' checked' : ''}> Double battles</label></form>
+        `${versionNote()}<form class="filter-bar" id="trainer-filters" role="search" aria-label="Filter trainers"><label class="grow">Search<input type="search" name="q" value="${esc(f.q)}" placeholder="Name, class, place or Pokémon" autocomplete="off"></label><label>Group<select name="group"><option value="">All trainers</option>${GROUPS.map(([k, l]) => `<option value="${k}"${f.group === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label><label class="check"><input type="checkbox" name="hell"${f.hell ? ' checked' : ''}> Has a Hell team</label><label class="check"><input type="checkbox" name="doubles"${f.doubles ? ' checked' : ''}> Double battles</label></form>
         <p class="result-count" aria-live="polite">${rows.length} trainers</p>
         ${
           rows.length

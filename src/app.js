@@ -1622,7 +1622,7 @@
     ${numberField('Friendship', 'friendship', m.friendship, 0, 255)}${selectField('Poké Ball', 'ball', m.ball, ballNames())}
     </div><p class="field-help" id="held-item-desc">${heldItemText(m.heldItem)}</p><p class="field-help">Species or PID changes can alter randomized abilities. Level changes write experience and refresh party stats.</p></section>
     ${ref.kind === 'party' ? conditionPanel(m) : ''}
-    <div class="two-columns"><section class="panel" id="stats-panel"><div class="panel-heading"><h2>STATS & EVS</h2><span>IVs are fixed at 31 in Redux</span></div><table class="stat-table"><thead><tr><th>STAT</th><th>BASE</th><th></th><th>IV</th><th>EV</th><th>FINAL</th></tr></thead><tbody>${statLabels.map((label, i) => `<tr><td>${label}</td><td>${html(s.base[i])}</td><td><div class="stat-bar"><i style="width:${Math.min(100, s.base[i] / 2.55)}%"></i></div></td><td>${(options().difficulty === 3 && save.flag(2893)) || (i === 5 && m.speedDown) ? 0 : 31}</td><td><input type="number" name="ev${i}" aria-label="${label} EV" value="${m.evs[i]}" min="0" max="252" required></td><td>${stats[i]}</td></tr>`).join('')}</tbody></table><div class="form-footer"><span id="ev-total" class="ev-total">${m.evs.reduce((a, b) => a + b, 0)} / 510 EVs</span><div class="actions-inline"><button type="button" data-ev="physical">Physical</button><button type="button" data-ev="special">Special</button><button type="button" data-ev="reset">Clear</button></div></div><p class="field-help">EVs ${options().enableEvs ? 'enabled' : 'disabled in this save'}. Final stats are calculated for the current build. ${ref.kind === 'party' ? `HP ${m.hp}/${m.stats[0]}.` : 'Box Pokémon recalculate their stats when withdrawn.'}</p></section>
+    <div class="two-columns"><section class="panel" id="stats-panel"><div class="panel-heading"><h2>STATS & EVS</h2><span>IVs are fixed at 31 in Redux</span></div><table class="stat-table"><thead><tr><th>STAT</th><th>BASE</th><th><span class="sr-only">Bar</span></th><th>IV</th><th>EV</th><th>FINAL</th></tr></thead><tbody>${statLabels.map((label, i) => `<tr><td>${label}</td><td>${html(s.base[i])}</td><td><div class="stat-bar"><i style="width:${Math.min(100, s.base[i] / 2.55)}%"></i></div></td><td>${(options().difficulty === 3 && save.flag(2893)) || (i === 5 && m.speedDown) ? 0 : 31}</td><td><input type="number" name="ev${i}" aria-label="${label} EV" value="${m.evs[i]}" min="0" max="252" required></td><td>${stats[i]}</td></tr>`).join('')}</tbody></table><div class="form-footer"><span id="ev-total" class="ev-total">${m.evs.reduce((a, b) => a + b, 0)} / 510 EVs</span><div class="actions-inline"><button type="button" data-ev="physical">Physical</button><button type="button" data-ev="special">Special</button><button type="button" data-ev="reset">Clear</button></div></div><p class="field-help">EVs ${options().enableEvs ? 'enabled' : 'disabled in this save'}. Final stats are calculated for the current build. ${ref.kind === 'party' ? `HP ${m.hp}/${m.stats[0]}.` : 'Box Pokémon recalculate their stats when withdrawn.'}</p></section>
     <section class="panel" id="moves-panel"><div class="panel-heading"><h2>MOVESET</h2><span>${ref.kind === 'party' ? 'MOVE / CURRENT PP' : 'MOVE'}</span></div><div class="moves-list">${m.moves
       .map((id, i) => {
         const move = catalog.moves[id];
@@ -2533,8 +2533,11 @@
   function drawRosterActions() {
     const off = !!save.damaged.length;
     $('roster-actions').innerHTML =
-      `<button type="button" id="add-mon" ${off ? 'disabled' : ''}>＋ Add Pokémon</button><button type="button" id="add-many" ${off ? 'disabled' : ''}>Add many…</button><button type="button" id="add-megas" ${off ? 'disabled' : ''}>Megas & Primals…</button>${roster === 'party' ? `<button type="button" id="heal-party" ${off ? 'disabled' : ''}>Heal party</button><button type="button" id="cap-party" ${off ? 'disabled' : ''}>Party to level cap (${save.cap()})</button><button type="button" id="evs-party" ${off ? 'disabled' : ''}>EVs for each nature</button><button type="button" id="friendship-party" ${off ? 'disabled' : ''}>Max friendship</button>` : ''}`;
+      `<button type="button" id="add-mon" ${off ? 'disabled' : ''}>＋ Add Pokémon</button><button type="button" id="add-many" ${off ? 'disabled' : ''}>Add many…</button><button type="button" id="add-megas" ${off ? 'disabled' : ''}>Megas & Primals…</button>${roster === 'party' ? `<button type="button" id="heal-party" ${off ? 'disabled' : ''}>Heal party</button><button type="button" id="cap-party" ${off ? 'disabled' : ''}>Party to level cap (${save.cap()})</button><button type="button" id="evs-party" ${off ? 'disabled' : ''}>EVs for each nature</button><button type="button" id="friendship-party" ${off ? 'disabled' : ''}>Max friendship</button><button type="button" id="card-party">Share party as image</button>` : ''}`;
     $('add-mon').onclick = () => openAddDialog();
+    $('card-party')?.addEventListener('click', () =>
+      window.ERTeamCard.open(save.party().map(monSet), { title: `${save.trainer().name}'s party` }),
+    );
     $('add-many').onclick = () => openBulkAddDialog();
     $('add-megas').onclick = () => openMegaDialog();
     $('heal-party')?.addEventListener('click', () => {
@@ -4221,8 +4224,8 @@
     return name || fallback;
   }
   // Checks first: errors and warnings open a review dialog; notes go into the export message.
-  function exportSave(ext, { checked = false } = {}) {
-    if (!guard(() => exportSave(ext))) return;
+  function exportSave(ext, { checked = false, onlyChecks = null } = {}) {
+    if (!onlyChecks && !guard(() => exportSave(ext))) return;
     let found = [];
     try {
       found = save.checks();
@@ -4242,7 +4245,7 @@
           )
           .join(
             '',
-          )}</ul><p class="field-help">Problems can crash or soft-lock the game. Checks are worth a look. Notes are only for your information.</p><div class="actions-inline"><button type="button" data-close>Go back</button><button type="button" class="primary" data-export-anyway>Export anyway</button></div>`,
+          )}</ul><p class="field-help">Problems can crash or soft-lock the game. Checks are worth a look. Notes are only for your information.</p><div class="actions-inline"><button type="button" data-close>Go back</button><button type="button" class="primary" data-export-anyway>${onlyChecks ? 'Save anyway' : 'Export anyway'}</button></div>`,
       );
       dialog.querySelectorAll('[data-check]').forEach(
         b =>
@@ -4256,7 +4259,8 @@
       );
       dialog.querySelector('[data-export-anyway]').onclick = () => {
         closeDialog(dialog);
-        exportSave(ext, { checked: true });
+        if (onlyChecks) onlyChecks();
+        else exportSave(ext, { checked: true });
       };
       return;
     }
@@ -4274,7 +4278,75 @@
       fail(e);
     }
   }
-  async function load(file, { demo = false } = {}) {
+  // Desktop Chrome and Edge can write back to the file that was opened (File System Access API).
+  // fileHandle is that file, when the browser gave one; elsewhere edits are downloaded as before.
+  let fileHandle = null;
+  const canPick = () =>
+    typeof window.showOpenFilePicker === 'function' &&
+    window.isSecureContext &&
+    window.top === window;
+  async function pickSave() {
+    if (!canPick()) return $('save-file').click();
+    try {
+      const [handle] = await window.showOpenFilePicker({
+        id: 'elite-redux-save',
+        types: [
+          {
+            description: 'Elite Redux save',
+            accept: { 'application/octet-stream': ['.sav', '.srm'] },
+          },
+        ],
+      });
+      await load(await handle.getFile(), { handle });
+    } catch (e) {
+      if (e?.name !== 'AbortError') fail(e);
+    }
+  }
+  function showSaveBack() {
+    const b = $('saveback-button');
+    if (!b) return;
+    b.hidden = !fileHandle || !save;
+    if (fileHandle) b.title = `Write the changes into ${fileHandle.name}`;
+  }
+  async function saveBack({ checked = false } = {}) {
+    if (!fileHandle || !guard(() => saveBack())) return;
+    if (!checked) {
+      const serious = (() => {
+        try {
+          return save.checks().filter(c => c.level !== 'note');
+        } catch {
+          return [];
+        }
+      })();
+      if (serious.length)
+        return exportSave(null, { onlyChecks: () => saveBack({ checked: true }) });
+    }
+    try {
+      const opts = { mode: 'readwrite' };
+      if (
+        (await fileHandle.queryPermission?.(opts)) !== 'granted' &&
+        (await fileHandle.requestPermission?.(opts)) !== 'granted'
+      )
+        return notify(
+          'Saving needs permission to change the file. Use Export to download a copy instead.',
+          true,
+        );
+      const bytes = save.export();
+      const w = await fileHandle.createWritable();
+      await w.write(bytes);
+      await w.close();
+      window.ERHistory?.record(bytes, fileHandle.name, 'Saved to file');
+      notify(`Saved into ${fileHandle.name}. The version you opened is kept in History.`);
+      sync();
+    } catch (e) {
+      fail(
+        new Error(
+          `Couldn't write to ${fileHandle.name}: ${e.message}. Use Export to download a copy instead.`,
+        ),
+      );
+    }
+  }
+  async function load(file, { demo = false, handle = null } = {}) {
     if (!file) return;
     if (!guard()) {
       $('save-file').value = '';
@@ -4321,6 +4393,8 @@
       bagDraft.clear();
       dexDraft.clear();
       filename = file.name;
+      fileHandle = handle;
+      showSaveBack();
       exportBase = null;
       roster = 'party';
       ref = { kind: 'party', slot: 0 };
@@ -4360,9 +4434,16 @@
     }
   }
   $('save-file').onchange = e => load(e.target.files[0]);
+  // Where the browser can write files back, open through its picker to keep the file's handle.
+  $('save-file').addEventListener('click', e => {
+    if (!canPick()) return;
+    e.preventDefault();
+    pickSave();
+  });
   $('open-button').onclick = () => {
-    if (guard(() => $('save-file').click())) $('save-file').click();
+    if (guard(() => pickSave())) pickSave();
   };
+  $('saveback-button').onclick = () => saveBack();
   $('backup-button').onclick = backup;
   $('export-button').onclick = () => exportSave();
   $('demo-button').onclick = () =>
@@ -4554,7 +4635,17 @@
   dz.ondrop = e => {
     e.preventDefault();
     dz.classList.remove('drag');
-    load(e.dataTransfer.files[0]);
+    const item = e.dataTransfer.items?.[0];
+    if (item?.getAsFileSystemHandle && canPick())
+      item
+        .getAsFileSystemHandle()
+        .then(h =>
+          h?.kind === 'file'
+            ? h.getFile().then(f => load(f, { handle: h }))
+            : load(e.dataTransfer.files[0]),
+        )
+        .catch(() => load(e.dataTransfer.files[0]));
+    else load(e.dataTransfer.files[0]);
   };
   $('offline-button').onclick = async () => {
     // The offline editor carries its sprites inside the file.
@@ -4634,6 +4725,10 @@
     version: () => bundledVersionOf(catalog) || catalog.version || 'custom',
     typeTags: types => typeTags(types),
     icon: species => pokemonIcon(species),
+    // For drawing: a sprite's image URL (empty while the sprite file loads) and type colours.
+    spriteUrl: species => (species?.key && pokemonIcons[species.key] ? iconUrl(species.key) : ''),
+    spritesReady: () => iconsReady,
+    typeColor: i => typeColors[i] || '#777',
     natureLabel: i => natureLabel(i),
     notify: (text, error) => notify(text, error),
     hasSave: () => !!save,
@@ -4653,6 +4748,8 @@
       location.hash = '#/';
       load(new File([bytes], name, { type: 'application/octet-stream' }));
     },
+    // Opens a file the browser gave a writable handle for; Save to file then writes back to it.
+    openHandle: async handle => load(await handle.getFile(), { handle }),
     currentBytes: () => {
       if (!save) throw new Error('Open a save first.');
       if (save.damaged.length) throw new Error('This save has checksum errors.');
@@ -4668,6 +4765,12 @@
             options: save.options(),
           }
         : null,
+    // Pokédex flags of the open save, by national number.
+    dex: () => {
+      if (!save) return null;
+      const d = save.pokedex();
+      return { caught: n => !!n && d.caught(n), seen: n => !!n && d.seen(n) };
+    },
     partySets: () => (save ? save.party().map(monSet) : []),
     boxSets: () => {
       if (!save) return [];
@@ -4759,7 +4862,7 @@
   if ('launchQueue' in window)
     window.launchQueue.setConsumer(async params => {
       const handle = params.files?.[0];
-      if (handle) load(await handle.getFile());
+      if (handle) load(await handle.getFile(), { handle: handle.createWritable ? handle : null });
     });
   let installPrompt = null;
   window.addEventListener('beforeinstallprompt', e => {
@@ -4774,7 +4877,73 @@
     installPrompt = null;
     $('install-app').hidden = true;
   };
+  // ---- Play-test hand-off: the edited save goes to play.html and the in-game save comes back --
+  let leavingForPlay = false;
+  const playStore = (mode, fn) =>
+    new Promise((resolve, reject) => {
+      const r = indexedDB.open('redux-save-studio-play', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('kv');
+      r.onerror = () => reject(r.error);
+      r.onsuccess = () => {
+        const tx = r.result.transaction('kv', mode);
+        const req = fn(tx.objectStore('kv'));
+        tx.oncomplete = () => resolve(req?.result);
+        tx.onerror = () => reject(tx.error);
+      };
+    });
+  async function goPlay() {
+    try {
+      if (save && !save.damaged.length)
+        await playStore('readwrite', s =>
+          s.put({ bytes: save.export(), name: filename }, 'session'),
+        );
+      else await playStore('readwrite', s => s.delete('session'));
+    } catch {
+      return notify(
+        'Couldn’t hand your save to Play-test. Export it and open it there instead.',
+        true,
+      );
+    }
+    leavingForPlay = true;
+    location.href = 'play.html';
+  }
+  if (location.protocol === 'file:')
+    document.querySelectorAll('a[href="play.html"]').forEach(a => (a.hidden = true));
+  document.addEventListener('click', e => {
+    const a = e.target.closest('a[href="play.html"]');
+    if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
+    e.preventDefault();
+    if (guard(() => goPlay())) goPlay();
+  });
+  (async () => {
+    const q = new URLSearchParams(location.search);
+    const played = q.has('played'),
+      restore = q.has('restore');
+    if (!played && !restore) return;
+    history.replaceState(null, '', location.pathname + location.hash);
+    try {
+      const key = played ? 'returned' : 'session';
+      const item = await playStore('readonly', s => s.get(key));
+      if (!item?.bytes) return;
+      await playStore('readwrite', s => {
+        s.delete('returned');
+        return s.delete('session');
+      });
+      await load(
+        new File([item.bytes], item.name || 'Elite Redux.sav', {
+          type: 'application/octet-stream',
+        }),
+      );
+      if (played)
+        notify(
+          'The save from your play session is open. Your edited save from before is in History.',
+        );
+    } catch {
+      notify('Couldn’t bring the save back from Play-test.', true);
+    }
+  })();
   window.addEventListener('beforeunload', e => {
+    if (leavingForPlay) return;
     if (dirty || save?.changedBytes()) {
       e.preventDefault();
       e.returnValue = '';

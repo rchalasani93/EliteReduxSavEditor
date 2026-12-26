@@ -25,6 +25,8 @@ for (const [marker, file] of [
   ['RNG', 'rng.js'],
   ['STORY_DATA', 'story.json'],
   ['STORY', 'story.js'],
+  ['MATERIAL_ICONS', 'material-icons.json'],
+  ['MICONS', 'micons.js'],
   ['HTML', 'html.js'],
   ['APP', 'app.js'],
   ['CALC', 'calc.js'],
@@ -33,6 +35,8 @@ for (const [marker, file] of [
   ['HISTORY', 'history.js'],
   ['PREP', 'prep.js'],
   ['ROMTOOL', 'romtool.js'],
+  ['CATCHNOW', 'catchnow.js'],
+  ['TEAMCARD', 'teamcard.js'],
   ['COMMUNITY', 'community.js'],
   ['ROMWORKER', '../scripts/rom.cjs'],
 ])
@@ -127,9 +131,32 @@ const manifest = {
   },
 };
 fs.writeFileSync(path.join(dist, 'manifest.webmanifest'), JSON.stringify(manifest, null, 2));
+// Play-test: its own page (it needs cross-origin isolation, which the service worker adds to it
+// alone) plus the mGBA WebAssembly files in emu/, loaded only when someone opens it.
+const read = f => fs.readFileSync(path.join(root, f), 'utf8');
+let play = read('src/play.html');
+for (const [marker, file] of [
+  ['STYLES', 'src/style.css'],
+  ['MATERIAL_ICONS', 'src/material-icons.json'],
+  ['MICONS', 'src/micons.js'],
+  ['PLAY', 'src/play.js'],
+])
+  play = play.replace(`/* ${marker} */`, () => read(file).replace(/<\/script/gi, '<\\/script'));
+if (dev)
+  play = play
+    .replace(
+      '<title>Play-test · Redux Save Studio</title>',
+      '<title>Play-test (dev) · Redux Save Studio</title>',
+    )
+    .replace('<body class="play-page">', '<body class="play-page dev-build">');
+fs.writeFileSync(path.join(dist, 'play.html'), play);
+const emu = path.join(dist, 'emu');
+fs.mkdirSync(emu, { recursive: true });
+for (const f of ['mgba.js', 'mgba.wasm', 'mgba.data', 'mgba.wrapper.js', 'LICENSE.txt'])
+  fs.copyFileSync(path.join(root, 'vendor/mgba', f), path.join(emu, f));
 const precache = ['./', 'manifest.webmanifest', iconsFile, guideFile, ...appIcons];
 const swVersion = createHash('sha256')
-  .update(hosted + JSON.stringify(precache))
+  .update(hosted + play + JSON.stringify(precache))
   .digest('hex')
   .slice(0, 16);
 fs.writeFileSync(
